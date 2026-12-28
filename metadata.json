@@ -1,0 +1,6 @@
+{
+  "name": "EHMP Control Centre",
+  "description": "Enterprise Hospital Management Platform — private multi-tenant administration console for managing subscribed hospitals, billing plans, white-label branding, deployments, and module entitlements.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
