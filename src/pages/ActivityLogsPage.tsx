@@ -40,7 +40,7 @@ export function ActivityLogsPage() {
 
   const handleExport = () => {
     downloadCsv(
-      'ehmp-activity-logs-demo.csv',
+      'ehmp-activity-logs.csv',
       ['Timestamp', 'Actor', 'Role', 'Category', 'Severity', 'Action', 'Target', 'Details'],
       filtered.map((e) => [
         e.timestamp,
@@ -53,15 +53,15 @@ export function ActivityLogsPage() {
         e.details,
       ])
     );
-    notify('success', 'Audit log exported', `Downloaded ${filtered.length} demonstration entries.`);
+    notify('success', 'Audit log exported', `Downloaded ${filtered.length} activity entries.`);
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        meta={`Audit Trail · ${state.activityLogs.length} recorded demo events`}
+        meta={`Audit Trail · ${state.activityLogs.length} recorded events`}
         title="Activity Logs"
-        description="Chronological record of actions taken across hospitals, plans, branding, modules, licences, and platform users in this local session."
+        description="Chronological audit trail of actions taken across hospitals, plans, branding, modules, licences, and platform users."
         actions={
           <Button variant="secondary" icon={<Download className="w-4 h-4" />} onClick={handleExport}>
             Export CSV
@@ -98,8 +98,12 @@ export function ActivityLogsPage() {
         {filtered.length === 0 ? (
           <EmptyState
             icon={<Activity className="w-5 h-5" />}
-            title="No matching activity logs"
-            description="Try a different search query or category filter."
+            title={state.activityLogs.length === 0 ? 'No activity recorded yet' : 'No matching activity logs'}
+            description={
+              state.activityLogs.length === 0
+                ? 'Administrative actions across hospitals, subscriptions, licences, and settings will appear here automatically.'
+                : 'Try a different search query or category filter.'
+            }
           />
         ) : (
           <div className="overflow-x-auto">

@@ -96,6 +96,7 @@ export interface HospitalRecord {
   branding: HospitalBranding;
   administrators: HospitalAdministrator[];
   bedCapacity: number;
+  occupiedBedsCount?: number;
   activeUsersCount: number;
   storageUsedGb: number;
 }

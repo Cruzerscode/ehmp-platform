@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Upload, X } from 'lucide-react';
 import { CURRENCIES, HOSPITAL_TYPES, TIMEZONES } from '../../data/seedData';
 import { useEHMP } from '../../context/EHMPContext';
-import { isValidEmail, isValidUrl } from '../../services/formatters';
+import { formatCurrency, isValidEmail, isValidUrl } from '../../services/formatters';
 import {
   BillingCycle,
   DeploymentType,
@@ -33,8 +33,8 @@ const DEFAULT_VALUES: HospitalFormValues = {
   country: '',
   state: '',
   city: '',
-  currency: 'USD',
-  timezone: 'UTC',
+  currency: 'NGN',
+  timezone: 'Africa/Lagos',
   website: '',
   deploymentType: 'cloud',
   planId: 'plan-professional',
@@ -132,7 +132,7 @@ export function HospitalFormModal({
       return;
     }
     if (file.size > 1.5 * 1024 * 1024) {
-      notify('error', 'File too large', 'Demonstration logo files must be under 1.5 MB.');
+      notify('error', 'File too large', 'Hospital logo files must be under 1.5 MB.');
       return;
     }
     const reader = new FileReader();
@@ -243,7 +243,7 @@ export function HospitalFormModal({
       description={
         editingHospital
           ? 'Update tenant organization metadata, deployment configuration, subscription plan, and enabled modules.'
-          : 'Creates a demonstration tenant record in browser-local storage with an initial administrator, deployment record, and sample licence key.'
+          : 'Creates a hospital tenant with an operational workspace, initial administrator, deployment record, and licence key.'
       }
       footer={
         <>
@@ -289,7 +289,7 @@ export function HospitalFormModal({
               </select>
             </FormField>
 
-            <FormField label="Hospital logo (demo)" htmlFor="hosp-logo" hint="PNG, JPG, SVG, or WebP up to 1.5 MB.">
+            <FormField label="Hospital logo" htmlFor="hosp-logo" hint="PNG, JPG, SVG, or WebP up to 1.5 MB.">
               <div className="flex items-center gap-3">
                 <HospitalMark
                   name={values.name || 'Hospital'}
@@ -379,7 +379,7 @@ export function HospitalFormModal({
                 type="tel"
                 value={values.telephone}
                 onChange={(e) => setField('telephone', e.target.value)}
-                placeholder="+44 20 7946 0000"
+                placeholder="+234 803 000 0000"
                 className={`${inputClassName} font-mono`}
               />
             </FormField>
@@ -403,7 +403,7 @@ export function HospitalFormModal({
                 type="text"
                 value={values.country}
                 onChange={(e) => setField('country', e.target.value)}
-                placeholder="United Kingdom"
+                placeholder="Nigeria"
                 className={inputClassName}
               />
             </FormField>
@@ -414,7 +414,7 @@ export function HospitalFormModal({
                 type="text"
                 value={values.state}
                 onChange={(e) => setField('state', e.target.value)}
-                placeholder="Greater London"
+                placeholder="Lagos"
                 className={inputClassName}
               />
             </FormField>
@@ -425,7 +425,7 @@ export function HospitalFormModal({
                 type="text"
                 value={values.city}
                 onChange={(e) => setField('city', e.target.value)}
-                placeholder="London"
+                placeholder="Victoria Island"
                 className={inputClassName}
               />
             </FormField>
@@ -501,7 +501,7 @@ export function HospitalFormModal({
               >
                 {state.plans.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} (${p.monthlyPrice.toLocaleString()}/mo)
+                    {p.name} ({formatCurrency(p.monthlyPrice, 'NGN')}/mo)
                   </option>
                 ))}
               </select>

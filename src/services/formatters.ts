@@ -1,13 +1,15 @@
-export function formatCurrency(amount: number, currency = 'USD', compact = false): string {
+export function formatCurrency(amount: number, currency = 'NGN', compact = false): string {
   try {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat('en-NG', {
       style: 'currency',
       currency,
+      minimumFractionDigits: 0,
       maximumFractionDigits: compact ? 1 : 0,
       notation: compact ? 'compact' : 'standard',
     }).format(amount);
   } catch {
-    return `$${amount.toLocaleString('en-US')}`;
+    const symbol = currency === 'NGN' ? '₦' : `${currency} `;
+    return `${symbol}${Math.round(amount).toLocaleString('en-NG')}`;
   }
 }
 
@@ -29,6 +31,10 @@ export function formatDate(isoString: string | null | undefined, includeTime = f
     month: 'short',
     year: 'numeric',
   }).format(date);
+}
+
+export function formatDateTime(isoString: string | null | undefined): string {
+  return formatDate(isoString, true);
 }
 
 export function formatRelativeTime(isoString: string | null | undefined): string {

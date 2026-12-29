@@ -12,7 +12,7 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { StatusIndicator } from '../components/ui/StatusIndicator';
 
 export function LicensesPage() {
-  const { state, issueLicense, updateLicenseStatus, notify } = useEHMP();
+  const { state, issueLicense, updateLicenseStatus, navigate, notify } = useEHMP();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | LicenseStatus>('all');
   const [issueOpen, setIssueOpen] = useState(false);
@@ -36,7 +36,7 @@ export function LicensesPage() {
 
   const handleCopy = (key: string) => {
     navigator.clipboard?.writeText(key).catch(() => undefined);
-    notify('info', 'Copied demo licence key', key);
+    notify('info', 'Copied licence key', key);
   };
 
   const handleIssue = (e: React.FormEvent) => {
@@ -53,9 +53,9 @@ export function LicensesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        meta="Entitlement Control · Simulated Licence Keys (Non-Production)"
+        meta="Entitlement Control · Tenant Licence Inventory"
         title="Licenses"
-        description="Track issued tenant licence keys, seat utilization, expiration dates, and operational status. Keys generated here are non-cryptographic demonstration identifiers."
+        description="Track issued tenant licence keys, seat utilization, expiration dates, and operational status across subscribed hospitals."
         actions={
           <Button
             variant="primary"
@@ -67,7 +67,7 @@ export function LicensesPage() {
               setIssueOpen(true);
             }}
           >
-            Issue Demo Key
+            Issue Licence Key
           </Button>
         }
       />
@@ -122,11 +122,44 @@ export function LicensesPage() {
         </div>
 
         {filtered.length === 0 ? (
-          <EmptyState
-            icon={<KeyRound className="w-5 h-5" />}
-            title="No licence keys match"
-            description="Try adjusting your filters or issue a new demonstration key."
-          />
+          state.hospitals.length === 0 ? (
+            <EmptyState
+              icon={<KeyRound className="w-5 h-5" />}
+              title="No licence keys issued yet"
+              description="Register a hospital tenant first so a production licence key can be generated and tracked."
+              action={
+                <Button variant="primary" onClick={() => navigate('hospitals')}>
+                  Register a Hospital First
+                </Button>
+              }
+            />
+          ) : state.licenses.length === 0 ? (
+            <EmptyState
+              icon={<KeyRound className="w-5 h-5" />}
+              title="No licence keys issued yet"
+              description="Generate a tenant licence key to authorize seats and track expiration."
+              action={
+                <Button
+                  variant="primary"
+                  icon={<Plus className="w-4 h-4" />}
+                  onClick={() => {
+                    if (!state.hospitals.some((h) => h.id === hospitalId) && state.hospitals[0]) {
+                      setHospitalId(state.hospitals[0].id);
+                    }
+                    setIssueOpen(true);
+                  }}
+                >
+                  Issue First Licence Key
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<KeyRound className="w-5 h-5" />}
+              title="No licence keys match"
+              description="Try adjusting your filters or issue a new licence key."
+            />
+          )
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -205,8 +238,8 @@ export function LicensesPage() {
       <Modal
         open={issueOpen}
         onClose={() => setIssueOpen(false)}
-        title="Issue Demonstration Licence Key"
-        description="Generates a simulated key string stored only in browser-local state."
+        title="Issue Licence Key"
+        description="Generates a licence key assigned to the selected hospital tenant."
         size="sm"
         footer={
           <>
@@ -289,8 +322,8 @@ export function LicensesPage() {
       <ConfirmDialog
         open={Boolean(revokeTargetId)}
         onClose={() => setRevokeTargetId(null)}
-        title="Revoke demonstration licence key?"
-        description="Marks this licence key as revoked in local demonstration state. You can restore it later for testing."
+        title="Revoke licence key?"
+        description="Marks this licence key as revoked and pauses seat entitlements until restored."
         confirmLabel="Revoke Key"
         destructive
         onConfirm={() => {

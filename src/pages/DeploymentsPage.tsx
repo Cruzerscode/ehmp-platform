@@ -4,6 +4,7 @@ import { useEHMP } from '../context/EHMPContext';
 import { formatDate, formatRelativeTime } from '../services/formatters';
 import { ConnectionStatus, DeploymentHealth, DeploymentRecord, DeploymentType } from '../types/ehmp';
 import { Button } from '../components/ui/Button';
+import { EmptyState } from '../components/ui/EmptyState';
 import { FormField, inputClassName } from '../components/ui/FormField';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -65,7 +66,7 @@ export function DeploymentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        meta="Infrastructure Catalogue · Simulated Records (No Live Server Actions)"
+        meta="Infrastructure Catalogue · Multi-Tenant Topology"
         title="Deployments"
         description="Reference overview of Cloud, On-Premise, and Hybrid hospital environments, application versions, reported health, and last recorded synchronization timestamps."
       />
@@ -132,84 +133,113 @@ export function DeploymentsPage() {
             />
           </div>
           <div className="text-xs text-slate-500">
-            Demonstration inventory only · {counts.healthy} of {state.deployments.length} marked healthy
+            {counts.healthy} of {state.deployments.length} environments healthy
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-[12px] font-medium text-slate-500">
-                <th className="py-3 px-5">Hospital &amp; Environment</th>
-                <th className="py-3 px-3">Type</th>
-                <th className="py-3 px-3 hidden lg:table-cell">Region / Site</th>
-                <th className="py-3 px-3">Version</th>
-                <th className="py-3 px-3">Health</th>
-                <th className="py-3 px-3 hidden md:table-cell">Connection</th>
-                <th className="py-3 px-3">Last Sync (Demo)</th>
-                <th className="py-3 px-5 text-right">Edit</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-[13.5px]">
-              {filtered.map((dep) => {
-                const hospital = state.hospitals.find((h) => h.id === dep.hospitalId);
-                return (
-                  <tr key={dep.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-5">
-                      <button
-                        type="button"
-                        onClick={() => hospital && navigate('hospitals', hospital.id)}
-                        className="text-left group"
-                      >
-                        <p className="font-medium text-[#0F172A] group-hover:text-[#1D4ED8]">
-                          {hospital?.name ?? 'Unknown'}
-                        </p>
-                        <p className="text-xs font-mono text-slate-500">{dep.environmentName}</p>
-                      </button>
-                    </td>
-                    <td className="py-3 px-3 capitalize text-slate-700 whitespace-nowrap">
-                      {dep.type}
-                    </td>
-                    <td className="py-3 px-3 text-xs text-slate-600 hidden lg:table-cell">
-                      {dep.regionOrSite}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs text-[#0F172A] whitespace-nowrap">
-                      {dep.appVersion}
-                    </td>
-                    <td className="py-3 px-3">
-                      <StatusIndicator status={dep.health} compact />
-                    </td>
-                    <td className="py-3 px-3 hidden md:table-cell">
-                      <StatusIndicator status={dep.connectionStatus} compact />
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs text-slate-500 whitespace-nowrap" title={formatDate(dep.lastSyncAt, true)}>
-                      {formatRelativeTime(dep.lastSyncAt)}
-                    </td>
-                    <td className="py-3 px-5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(dep)}
-                        aria-label={`Edit deployment record ${dep.environmentName}`}
-                        className="p-1.5 rounded text-slate-500 hover:text-[#0B1628] hover:bg-slate-100"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon={<Cloud className="w-5 h-5" />}
+            title={state.deployments.length === 0 ? 'No hospital deployments yet' : 'No matching deployments'}
+            description={
+              state.deployments.length === 0
+                ? 'Deployment records are created automatically whenever a hospital tenant is registered.'
+                : 'Adjust your search query or topology filter to view environments.'
+            }
+            action={
+              state.deployments.length === 0 ? (
+                <Button variant="primary" onClick={() => navigate('hospitals')}>
+                  Register Your First Hospital
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearch('');
+                    setTypeFilter('all');
+                  }}
+                >
+                  Clear Filters
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-[12px] font-medium text-slate-500">
+                  <th className="py-3 px-5">Hospital &amp; Environment</th>
+                  <th className="py-3 px-3">Type</th>
+                  <th className="py-3 px-3 hidden lg:table-cell">Region / Site</th>
+                  <th className="py-3 px-3">Version</th>
+                  <th className="py-3 px-3">Health</th>
+                  <th className="py-3 px-3 hidden md:table-cell">Connection</th>
+                  <th className="py-3 px-3">Last Sync</th>
+                  <th className="py-3 px-5 text-right">Edit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-[13.5px]">
+                {filtered.map((dep) => {
+                  const hospital = state.hospitals.find((h) => h.id === dep.hospitalId);
+                  return (
+                    <tr key={dep.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-5">
+                        <button
+                          type="button"
+                          onClick={() => hospital && navigate('hospitals', hospital.id)}
+                          className="text-left group"
+                        >
+                          <p className="font-medium text-[#0F172A] group-hover:text-[#1D4ED8]">
+                            {hospital?.name ?? 'Unknown'}
+                          </p>
+                          <p className="text-xs font-mono text-slate-500">{dep.environmentName}</p>
+                        </button>
+                      </td>
+                      <td className="py-3 px-3 capitalize text-slate-700 whitespace-nowrap">
+                        {dep.type}
+                      </td>
+                      <td className="py-3 px-3 text-xs text-slate-600 hidden lg:table-cell">
+                        {dep.regionOrSite}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-[#0F172A] whitespace-nowrap">
+                        {dep.appVersion}
+                      </td>
+                      <td className="py-3 px-3">
+                        <StatusIndicator status={dep.health} compact />
+                      </td>
+                      <td className="py-3 px-3 hidden md:table-cell">
+                        <StatusIndicator status={dep.connectionStatus} compact />
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-500 whitespace-nowrap" title={formatDate(dep.lastSyncAt, true)}>
+                        {formatRelativeTime(dep.lastSyncAt)}
+                      </td>
+                      <td className="py-3 px-5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(dep)}
+                          aria-label={`Edit deployment record ${dep.environmentName}`}
+                          className="p-1.5 rounded text-slate-500 hover:text-[#0B1628] hover:bg-slate-100"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <Modal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
-        title="Update Deployment Record (Demo)"
+        title="Update Deployment Record"
         description={
           editing
-            ? `Editing local demonstration metadata for ${editing.environmentName}. No live server changes are executed.`
+            ? `Editing environment metadata for ${editing.environmentName}.`
             : undefined
         }
         size="sm"

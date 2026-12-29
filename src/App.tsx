@@ -3,8 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { ArrowLeft, Loader2 } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
+import { HospitalLoginScreen } from './components/hospital-ops/HospitalLoginScreen';
+import { HospitalPortalNotFound } from './components/hospital-ops/HospitalPortalNotFound';
+import { HospitalWorkspaceShell } from './components/hospital-ops/HospitalWorkspaceShell';
 import { EHMPProvider, useEHMP } from './context/EHMPContext';
+import { HospitalOpsProvider, useHospitalOps } from './context/HospitalOpsContext';
 import { ActivityLogsPage } from './pages/ActivityLogsPage';
 import { BrandingPage } from './pages/BrandingPage';
 import { DeploymentsPage } from './pages/DeploymentsPage';
@@ -15,8 +20,20 @@ import { OverviewPage } from './pages/OverviewPage';
 import { PlatformUsersPage } from './pages/PlatformUsersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SubscriptionsPage } from './pages/SubscriptionsPage';
+import { HospitalAntenatalPage } from './pages/hospital-ops/HospitalAntenatalPage';
+import { HospitalAppointmentsPage } from './pages/hospital-ops/HospitalAppointmentsPage';
+import { HospitalBillingPage } from './pages/hospital-ops/HospitalBillingPage';
+import { HospitalClinicalPage } from './pages/hospital-ops/HospitalClinicalPage';
+import { HospitalDashboardPage } from './pages/hospital-ops/HospitalDashboardPage';
+import { HospitalLabPage } from './pages/hospital-ops/HospitalLabPage';
+import { HospitalPatientsPage } from './pages/hospital-ops/HospitalPatientsPage';
+import { HospitalPharmacyPage } from './pages/hospital-ops/HospitalPharmacyPage';
+import { HospitalRadiologyPage } from './pages/hospital-ops/HospitalRadiologyPage';
+import { HospitalStaffPage } from './pages/hospital-ops/HospitalStaffPage';
+import { HospitalTheaterPage } from './pages/hospital-ops/HospitalTheaterPage';
+import { HospitalWardsPage } from './pages/hospital-ops/HospitalWardsPage';
 
-function ActivePageRouter() {
+function ControlPlaneRouter() {
   const { activeSection } = useEHMP();
 
   switch (activeSection) {
@@ -45,12 +62,142 @@ function ActivePageRouter() {
   }
 }
 
+function HospitalOpsRouter() {
+  const { activePage } = useHospitalOps();
+
+  switch (activePage) {
+    case 'dashboard':
+      return <HospitalDashboardPage />;
+    case 'patients':
+      return <HospitalPatientsPage />;
+    case 'appointments':
+      return <HospitalAppointmentsPage />;
+    case 'clinical':
+      return <HospitalClinicalPage />;
+    case 'lab':
+      return <HospitalLabPage />;
+    case 'radiology':
+      return <HospitalRadiologyPage />;
+    case 'pharmacy':
+      return <HospitalPharmacyPage />;
+    case 'antenatal':
+      return <HospitalAntenatalPage />;
+    case 'theater':
+      return <HospitalTheaterPage />;
+    case 'billing':
+      return <HospitalBillingPage />;
+    case 'wards':
+      return <HospitalWardsPage />;
+    case 'staff':
+      return <HospitalStaffPage />;
+    default:
+      return <HospitalDashboardPage />;
+  }
+}
+
+function WorkspaceSwitch() {
+  const {
+    activeHospital,
+    portalTenantCode,
+    portalHospital,
+    isStandalonePortal,
+    isPortalPreview,
+    portalLookupState,
+    portalNotFound,
+    authenticatedStaff,
+    exitPortalPreview,
+  } = useHospitalOps();
+
+  if (isStandalonePortal) {
+    const previewBanner = isPortalPreview ? (
+      <button
+        type="button"
+        onClick={exitPortalPreview}
+        className="fixed bottom-4 right-4 z-[60] inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-[#0B1628]/92 px-3.5 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-[#1E3A5F]"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>Exit Portal Preview</span>
+      </button>
+    ) : null;
+
+    if (!portalHospital) {
+      if (portalNotFound) {
+        return (
+          <>
+            <HospitalPortalNotFound tenantCode={portalTenantCode ?? 'UNKNOWN'} />
+            {previewBanner}
+          </>
+        );
+      }
+      if (portalLookupState === 'idle' || portalLookupState === 'checking') {
+        return (
+          <>
+            <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center p-6">
+              <div className="max-w-sm w-full bg-white border border-slate-200 rounded-lg p-8 text-center space-y-4">
+                <div className="w-11 h-11 rounded-md bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center mx-auto">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                </div>
+                <div className="space-y-1">
+                  <h1 className="font-display text-base font-semibold text-[#0F172A]">
+                    Locating hospital portal...
+                  </h1>
+                  <p className="text-xs text-slate-500">
+                    Verifying tenant access for{' '}
+                    <span className="font-mono text-slate-700">{portalTenantCode ?? ''}</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+            {previewBanner}
+          </>
+        );
+      }
+      return (
+        <>
+          <HospitalPortalNotFound tenantCode={portalTenantCode ?? 'UNKNOWN'} />
+          {previewBanner}
+        </>
+      );
+    }
+    if (!authenticatedStaff) {
+      return (
+        <>
+          <HospitalLoginScreen hospital={portalHospital} />
+          {previewBanner}
+        </>
+      );
+    }
+    return (
+      <>
+        <HospitalWorkspaceShell>
+          <HospitalOpsRouter />
+        </HospitalWorkspaceShell>
+        {previewBanner}
+      </>
+    );
+  }
+
+  if (activeHospital) {
+    return (
+      <HospitalWorkspaceShell>
+        <HospitalOpsRouter />
+      </HospitalWorkspaceShell>
+    );
+  }
+
+  return (
+    <AppShell>
+      <ControlPlaneRouter />
+    </AppShell>
+  );
+}
+
 export default function App() {
   return (
     <EHMPProvider>
-      <AppShell>
-        <ActivePageRouter />
-      </AppShell>
+      <HospitalOpsProvider>
+        <WorkspaceSwitch />
+      </HospitalOpsProvider>
     </EHMPProvider>
   );
 }

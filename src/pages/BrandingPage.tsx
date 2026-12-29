@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Save, Upload, X } from 'lucide-react';
+import { ExternalLink, Eye, Link2, RotateCcw, Save, Upload, X } from 'lucide-react';
 import { useEHMP } from '../context/EHMPContext';
+import { useHospitalOps } from '../context/HospitalOpsContext';
 import { isValidEmail, isValidHexColor } from '../services/formatters';
+import { buildHospitalPortalUrl, copyHospitalPortalUrl } from '../services/portalLink';
 import { HospitalBranding } from '../types/ehmp';
 import { BrandingPreview } from '../components/branding/BrandingPreview';
 import { Button } from '../components/ui/Button';
@@ -23,8 +25,10 @@ export function BrandingPage() {
     selectedBrandingHospitalId,
     setSelectedBrandingHospitalId,
     updateHospitalBranding,
+    navigate,
     notify,
   } = useEHMP();
+  const { launchHospital, previewHospitalPortal } = useHospitalOps();
 
   const activeHospital = useMemo(() => {
     return (
@@ -50,7 +54,12 @@ export function BrandingPage() {
       <div className="space-y-6">
         <PageHeader
           title="Branding"
-          description="Register at least one demonstration hospital to customize white-label branding."
+          description="Register at least one hospital to customize white-label branding."
+          actions={
+            <Button variant="primary" onClick={() => navigate('hospitals')}>
+              Go to Hospitals
+            </Button>
+          }
         />
       </div>
     );
@@ -77,7 +86,7 @@ export function BrandingPage() {
       return;
     }
     if (file.size > 1.5 * 1024 * 1024) {
-      notify('error', 'Image exceeds 1.5 MB', 'Choose a smaller demonstration logo image.');
+      notify('error', 'Image exceeds 1.5 MB', 'Choose a smaller hospital logo image.');
       return;
     }
     const reader = new FileReader();
@@ -120,6 +129,44 @@ export function BrandingPage() {
         description="Configure hospital logos, color tokens, and login screen messaging with live previews of both the tenant login screen and application dashboard."
         actions={
           <>
+            <Button
+              variant="secondary"
+              icon={<ExternalLink className="w-3.5 h-3.5" />}
+              onClick={() => launchHospital(activeHospital.id)}
+            >
+              Launch Hospital Workspace
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<Link2 className="w-3.5 h-3.5" />}
+              onClick={() => {
+                void copyHospitalPortalUrl(activeHospital).then(({ ok, url }) => {
+                  if (ok) {
+                    notify('success', 'Portal link copied', `${activeHospital.name} self-contained portal URL copied to clipboard.`);
+                  } else {
+                    notify('info', 'Portal link ready', url);
+                  }
+                });
+              }}
+            >
+              Copy Portal Link
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<Eye className="w-3.5 h-3.5" />}
+              onClick={() => previewHospitalPortal(activeHospital.id)}
+            >
+              Preview Hospital Portal
+            </Button>
+            <a
+              href={buildHospitalPortalUrl(activeHospital)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium rounded-md border border-slate-300 bg-white text-[#0F172A] hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span>Open Live Hospital Link</span>
+            </a>
             <Button
               variant="secondary"
               icon={<RotateCcw className="w-3.5 h-3.5" />}
@@ -167,11 +214,11 @@ export function BrandingPage() {
             </select>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
           {isDirty ? (
             <span className="font-medium text-amber-700">Unsaved changes</span>
           ) : (
-            <span>Saved in browser-local demo state</span>
+            <span>Synced to hospital profile</span>
           )}
         </div>
       </div>
@@ -205,7 +252,7 @@ export function BrandingPage() {
               />
             </FormField>
 
-            <FormField label="Hospital logo (demo upload)" htmlFor="brand-logo-upload" hint="Saved locally as a data URL for this hospital only.">
+            <FormField label="Hospital logo" htmlFor="brand-logo-upload" hint="Applied immediately to this hospital's login screen and workspace shell.">
               <div className="flex items-center gap-3">
                 <HospitalMark
                   name={draft.displayName || activeHospital.name}

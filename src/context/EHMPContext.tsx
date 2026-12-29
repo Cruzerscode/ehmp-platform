@@ -5,7 +5,7 @@ import {
   generateLicenseKey,
   generateTenantCode,
 } from '../services/formatters';
-import { clearEHMPState, loadEHMPState, saveEHMPState } from '../services/storageService';
+import { EHMP_STORAGE_KEY, loadEHMPState, saveEHMPState } from '../services/storageService';
 import {
   ActivityCategory,
   ActivityLogEntry,
@@ -55,6 +55,10 @@ interface EHMPContextValue {
     status: HospitalAdministrator['status']
   ) => void;
   deleteHospital: (id: string) => void;
+  syncHospitalTelemetry: (
+    hospitalId: string,
+    metrics: { activeUsersCount: number; bedCapacity: number; occupiedBedsCount: number }
+  ) => void;
 
   // Plans
   addPlan: (plan: Omit<SubscriptionPlan, 'id'>) => SubscriptionPlan;
@@ -89,7 +93,9 @@ interface EHMPContextValue {
   markAlertRead: (id: string) => void;
   markAllAlertsRead: () => void;
   updateSettings: (updates: Partial<PlatformSettings>) => void;
-  resetDemoData: () => void;
+  restoreState: (snapshot: EHMPState) => void;
+  refreshStateFromStorage: () => EHMPState;
+  hydrateHospitalRecord: (record: HospitalRecord) => void;
 }
 
 const EHMPContext = createContext<EHMPContextValue | null>(null);
@@ -130,6 +136,56 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     saveEHMPState(state);
   }, [state]);
+
+  // Cross-tab synchronization so newly registered hospitals appear immediately in other tabs
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === EHMP_STORAGE_KEY) {
+        setState(loadEHMPState());
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  const refreshStateFromStorage = useCallback((): EHMPState => {
+    const latest = loadEHMPState();
+    setState(latest);
+    return latest;
+  }, []);
+
+  const hydrateHospitalRecord = useCallback((record: HospitalRecord) => {
+    setState((prev) => {
+      const normCode = record.tenantCode.trim().toUpperCase();
+      const idx = prev.hospitals.findIndex(
+        (h) => h.id === record.id || h.tenantCode.trim().toUpperCase() === normCode
+      );
+      let nextHospitals: HospitalRecord[];
+      if (idx >= 0) {
+        const existing = prev.hospitals[idx];
+        // Keep existing richer record unless hydrated record supplies missing admins/branding
+        const merged: HospitalRecord = {
+          ...existing,
+          administrators:
+            existing.administrators.length > 0 ? existing.administrators : record.administrators,
+          branding: existing.branding?.displayName ? existing.branding : record.branding,
+        };
+        if (
+          merged.administrators === existing.administrators &&
+          merged.branding === existing.branding
+        ) {
+          return prev;
+        }
+        nextHospitals = [...prev.hospitals];
+        nextHospitals[idx] = merged;
+      } else {
+        nextHospitals = [record, ...prev.hospitals];
+      }
+      const next: EHMPState = { ...prev, hospitals: nextHospitals };
+      saveEHMPState(next);
+      return next;
+    });
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
@@ -231,7 +287,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
         lastSyncAt: new Date().toISOString(),
         uptimePercent: 100,
         databaseSchemaVersion: '20261218_04',
-        notes: 'Initial demonstration deployment record created during onboarding.',
+        notes: 'Initial deployment record created during onboarding.',
       };
 
       const newLicense: LicenseRecord = {
@@ -245,7 +301,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
         maxSeats: plan.maxUsers,
         usedSeats: 1,
         status: 'active',
-        notes: 'Auto-generated demonstration license key on tenant registration.',
+        notes: 'Auto-generated licence key issued on tenant registration.',
       };
 
       const log = makeLogEntry(
@@ -257,15 +313,19 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
         id
       );
 
-      setState((prev) => ({
-        ...prev,
-        hospitals: [newHospital, ...prev.hospitals],
-        deployments: [newDeployment, ...prev.deployments],
-        licenses: [newLicense, ...prev.licenses],
-        activityLogs: [log, ...prev.activityLogs],
-      }));
+      setState((prev) => {
+        const next: EHMPState = {
+          ...prev,
+          hospitals: [newHospital, ...prev.hospitals],
+          deployments: [newDeployment, ...prev.deployments],
+          licenses: [newLicense, ...prev.licenses],
+          activityLogs: [log, ...prev.activityLogs],
+        };
+        saveEHMPState(next);
+        return next;
+      });
 
-      notify('success', 'Hospital registered (demo)', `${newHospital.name} has been added to local demo state.`);
+      notify('success', 'Hospital registered', `${newHospital.name} is ready for workspace launch.`);
       return newHospital;
     },
     [notify, state.plans, state.settings.defaultAppVersion]
@@ -291,7 +351,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
           activityLogs: [log, ...prev.activityLogs],
         };
       });
-      notify('success', 'Changes saved', summary ?? 'Hospital record updated in demo store.');
+      notify('success', 'Changes saved', summary ?? 'Hospital record updated successfully.');
     },
     [notify]
   );
@@ -466,9 +526,9 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
           activityLogs: [
             makeLogEntry(
               'hospital',
-              'Removed demo hospital record',
+              'Removed hospital record',
               target.name,
-              `Deleted demonstration record ${target.tenantCode} from local browser storage.`,
+              `Deleted tenant record ${target.tenantCode}.`,
               'critical'
             ),
             ...prev.activityLogs,
@@ -476,9 +536,42 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
         };
       });
       setSelectedHospitalId((prev) => (prev === id ? null : prev));
-      notify('info', 'Hospital record removed', 'Demonstration record removed from local state.');
+      notify('info', 'Hospital record removed', 'Tenant record removed from directory.');
     },
     [notify]
+  );
+
+  const syncHospitalTelemetry = useCallback(
+    (
+      hospitalId: string,
+      metrics: { activeUsersCount: number; bedCapacity: number; occupiedBedsCount: number }
+    ) => {
+      setState((prev) => {
+        const target = prev.hospitals.find((h) => h.id === hospitalId);
+        if (!target) return prev;
+        if (
+          target.activeUsersCount === metrics.activeUsersCount &&
+          target.bedCapacity === metrics.bedCapacity &&
+          target.occupiedBedsCount === metrics.occupiedBedsCount
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          hospitals: prev.hospitals.map((h) =>
+            h.id === hospitalId
+              ? {
+                  ...h,
+                  activeUsersCount: metrics.activeUsersCount,
+                  bedCapacity: metrics.bedCapacity,
+                  occupiedBedsCount: metrics.occupiedBedsCount,
+                }
+              : h
+          ),
+        };
+      });
+    },
+    []
   );
 
   const addPlan = useCallback(
@@ -492,7 +585,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
             'subscription',
             'Created subscription plan',
             plan.name,
-            `Configured ${plan.code} at $${plan.monthlyPrice}/mo with ${plan.entitledModuleIds.length} modules.`,
+            `Configured ${plan.code} at ₦${plan.monthlyPrice.toLocaleString('en-NG')}/mo with ${plan.entitledModuleIds.length} modules.`,
             'info',
             plan.id
           ),
@@ -554,7 +647,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
           ],
         };
       });
-      notify('success', 'Module catalogue updated', 'Availability toggle persisted to demo store.');
+      notify('success', 'Module catalogue updated', 'Availability changes saved.');
     },
     [notify]
   );
@@ -570,7 +663,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       const hospital = state.hospitals.find((h) => h.id === input.hospitalId);
       const lic: LicenseRecord = {
         id: generateId('lic').toLowerCase(),
-        licenseKey: generateLicenseKey(hospital?.tenantCode ?? 'EHMP-DEMO'),
+        licenseKey: generateLicenseKey(hospital?.tenantCode ?? 'EHMP-LIVE'),
         hospitalId: input.hospitalId,
         planId: input.planId,
         deploymentType: hospital?.deploymentType ?? 'cloud',
@@ -587,7 +680,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
         activityLogs: [
           makeLogEntry(
             'license',
-            'Issued demonstration licence key',
+            'Issued licence key',
             hospital?.name ?? 'Unknown Hospital',
             `Generated key ${lic.licenseKey} (${lic.maxSeats} seats, expires ${lic.expiryDate}).`,
             'info',
@@ -596,7 +689,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
           ...prev.activityLogs,
         ],
       }));
-      notify('success', 'Licence issued (demo)', lic.licenseKey);
+      notify('success', 'Licence issued', lic.licenseKey);
       return lic;
     },
     [notify, state.hospitals]
@@ -643,7 +736,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
               'deployment',
               'Updated deployment record',
               hospital?.name ?? dep.environmentName,
-              `Updated environment metadata for ${dep.environmentName} (demonstration record).`,
+              `Updated environment metadata for ${dep.environmentName}.`,
               updates.health === 'degraded' || updates.health === 'offline' ? 'warning' : 'info',
               dep.hospitalId
             ),
@@ -651,7 +744,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
           ],
         };
       });
-      notify('success', 'Deployment record updated', 'Saved locally for demonstration purposes.');
+      notify('success', 'Deployment record updated', 'Environment metadata saved.');
     },
     [notify]
   );
@@ -677,13 +770,13 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
             'user',
             'Invited platform user',
             user.name,
-            `Created demonstration invite for ${user.email} as ${user.role}.`,
+            `Issued invitation for ${user.email} as ${user.role}.`,
             'info'
           ),
           ...prev.activityLogs,
         ],
       }));
-      notify('success', 'Platform user invited (demo)', `${user.name} added to operator directory.`);
+      notify('success', 'Platform user invited', `${user.name} added to operator directory.`);
       return user;
     },
     [notify]
@@ -738,24 +831,27 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
             'settings',
             'Updated platform settings',
             prev.settings.platformName,
-            'Saved updated global configuration in local demonstration state.',
+            'Saved updated global configuration.',
             'info'
           ),
           ...prev.activityLogs,
         ],
       }));
-      notify('success', 'Settings saved', 'Platform preferences updated locally.');
+      notify('success', 'Settings saved', 'Platform preferences updated.');
     },
     [notify]
   );
 
-  const resetDemoData = useCallback(() => {
-    const fresh = clearEHMPState();
-    setState(fresh);
-    setSelectedHospitalId(null);
-    setSelectedBrandingHospitalId(fresh.hospitals[0]?.id ?? null);
-    notify('info', 'Demo data restored', 'Local browser state has been reset to initial sample records.');
-  }, [notify]);
+  const restoreState = useCallback(
+    (snapshot: EHMPState) => {
+      setState(snapshot);
+      saveEHMPState(snapshot);
+      setSelectedHospitalId(null);
+      setSelectedBrandingHospitalId(snapshot.hospitals[0]?.id ?? null);
+      notify('success', 'Backup restored', `Loaded ${snapshot.hospitals.length} hospital record(s) from snapshot.`);
+    },
+    [notify]
+  );
 
   const value = useMemo<EHMPContextValue>(
     () => ({
@@ -781,6 +877,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       addHospitalAdmin,
       updateHospitalAdminStatus,
       deleteHospital,
+      syncHospitalTelemetry,
       addPlan,
       updatePlan,
       toggleGlobalModule,
@@ -792,7 +889,9 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       markAlertRead,
       markAllAlertsRead,
       updateSettings,
-      resetDemoData,
+      restoreState,
+      refreshStateFromStorage,
+      hydrateHospitalRecord,
     }),
     [
       state,
@@ -813,6 +912,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       addHospitalAdmin,
       updateHospitalAdminStatus,
       deleteHospital,
+      syncHospitalTelemetry,
       addPlan,
       updatePlan,
       toggleGlobalModule,
@@ -824,7 +924,9 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       markAlertRead,
       markAllAlertsRead,
       updateSettings,
-      resetDemoData,
+      restoreState,
+      refreshStateFromStorage,
+      hydrateHospitalRecord,
     ]
   );
 

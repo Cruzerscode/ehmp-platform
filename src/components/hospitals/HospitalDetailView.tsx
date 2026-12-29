@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   Edit3,
   ExternalLink,
+  Eye,
+  Link2,
   Palette,
   PauseCircle,
   PlayCircle,
@@ -10,12 +12,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEHMP } from '../../context/EHMPContext';
+import { useHospitalOps } from '../../context/HospitalOpsContext';
 import {
   formatCurrency,
   formatDate,
   formatRelativeTime,
   isValidEmail,
 } from '../../services/formatters';
+import { buildHospitalPortalUrl, copyHospitalPortalUrl } from '../../services/portalLink';
 import { HospitalAdministrator, HospitalRecord } from '../../types/ehmp';
 import { BrandingPreview } from '../branding/BrandingPreview';
 import { Button } from '../ui/Button';
@@ -51,7 +55,9 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
     updateHospitalAdminStatus,
     deleteHospital,
     updateHospital,
+    notify,
   } = useEHMP();
+  const { launchHospital, previewHospitalPortal } = useHospitalOps();
 
   const [tab, setTab] = useState<DetailTab>('overview');
   const [editOpen, setEditOpen] = useState(false);
@@ -155,6 +161,44 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                variant="primary"
+                icon={<ExternalLink className="w-3.5 h-3.5" />}
+                onClick={() => launchHospital(hospital.id)}
+              >
+                Launch Hospital Workspace
+              </Button>
+              <Button
+                variant="secondary"
+                icon={<Link2 className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  void copyHospitalPortalUrl(hospital).then(({ ok, url }) => {
+                    if (ok) {
+                      notify('success', 'Portal link copied', `${hospital.name} self-contained portal URL copied to clipboard.`);
+                    } else {
+                      notify('info', 'Portal link ready', url);
+                    }
+                  });
+                }}
+              >
+                Copy Portal Link
+              </Button>
+              <Button
+                variant="secondary"
+                icon={<Eye className="w-3.5 h-3.5" />}
+                onClick={() => previewHospitalPortal(hospital.id)}
+              >
+                Preview Hospital Portal
+              </Button>
+              <a
+                href={buildHospitalPortalUrl(hospital)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium rounded-md border border-slate-300 bg-white text-[#0F172A] hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>Open Live Hospital Link</span>
+              </a>
               <Button variant="secondary" icon={<Edit3 className="w-3.5 h-3.5" />} onClick={() => setEditOpen(true)}>
                 Edit Details
               </Button>
@@ -173,7 +217,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
               </Button>
               <Button
                 variant="ghost"
-                aria-label="Delete demonstration record"
+                aria-label="Delete hospital record"
                 icon={<Trash2 className="w-4 h-4 text-red-600" />}
                 onClick={() => setDeleteOpen(true)}
               />
@@ -255,7 +299,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
 
           <div className="lg:col-span-4 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
             <h2 className="text-base font-semibold text-[#0F172A] font-display">
-              Capacity &amp; Usage (Demo)
+              Capacity &amp; Usage
             </h2>
             <div className="space-y-4">
               <div>
@@ -290,9 +334,13 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
 
               <div className="pt-4 border-t border-slate-100 grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-xs text-slate-500">Bed capacity</p>
+                  <p className="text-xs text-slate-500">
+                    {hospital.occupiedBedsCount !== undefined ? 'Beds occupied / total' : 'Bed capacity'}
+                  </p>
                   <p className="text-xl font-semibold font-mono tabular-nums text-[#0F172A] mt-0.5">
-                    {hospital.bedCapacity}
+                    {hospital.occupiedBedsCount !== undefined
+                      ? `${hospital.occupiedBedsCount} / ${hospital.bedCapacity}`
+                      : hospital.bedCapacity}
                   </p>
                 </div>
                 <div>
@@ -366,7 +414,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
                   Current Commercial Plan
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Subscription tier and billing cadence (demonstration figures)
+                  Subscription tier and billing cadence
                 </p>
               </div>
               <StatusIndicator status={hospital.subscriptionStatus} />
@@ -477,7 +525,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
                 Tenant Module Entitlements
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Toggle individual hospital modules for this demonstration tenant ({hospital.enabledModuleIds.length} enabled).
+                Toggle individual hospital modules for this tenant ({hospital.enabledModuleIds.length} enabled).
               </p>
             </div>
           </div>
@@ -530,7 +578,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-[#0F172A] font-display">
-                Deployment Environment (Demonstration Record)
+                Deployment Environment
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Recorded topology and version metadata only. No live server provisioning or remote execution is performed.
@@ -661,7 +709,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
               Tenant Activity History
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Administrative changes logged against this hospital during demonstration sessions.
+              Administrative changes logged against this hospital account.
             </p>
           </div>
           {hospitalLogs.length === 0 ? (
@@ -702,8 +750,8 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
         title={hospital.status === 'suspended' ? 'Reactivate hospital?' : 'Suspend hospital?'}
         description={
           hospital.status === 'suspended'
-            ? `This will restore ${hospital.name} to active status in the local demonstration state.`
-            : `This will mark ${hospital.name} as suspended in the local demonstration state.`
+            ? `This will restore ${hospital.name} to active operational status.`
+            : `This will mark ${hospital.name} as suspended and pause tenant access.`
         }
         confirmLabel={hospital.status === 'suspended' ? 'Reactivate' : 'Suspend Hospital'}
         destructive={hospital.status !== 'suspended'}
@@ -718,8 +766,8 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
       <ConfirmDialog
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
-        title="Remove demonstration hospital?"
-        description={`This permanently removes ${hospital.name} and its linked demo deployment and licence entries from browser-local storage.`}
+        title="Remove hospital record?"
+        description={`This permanently removes ${hospital.name} and its linked deployment and licence entries.`}
         confirmLabel="Remove Record"
         destructive
         onConfirm={() => {
@@ -732,7 +780,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
         open={adminModalOpen}
         onClose={() => setAdminModalOpen(false)}
         title="Add Hospital Administrator"
-        description={`Assign a demonstration administrator account for ${hospital.name}.`}
+        description={`Assign an administrator account for ${hospital.name}.`}
         size="sm"
         footer={
           <>

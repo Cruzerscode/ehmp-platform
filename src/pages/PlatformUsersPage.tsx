@@ -61,9 +61,9 @@ export function PlatformUsersPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        meta="Internal Access Control · Demonstration Directory"
+        meta="Internal Access Control · Operator Directory"
         title="Platform Users"
-        description="Manage platform-owner staff accounts, internal RBAC roles, and MFA posture. No real authentication emails are sent in this milestone."
+        description="Manage platform-owner staff accounts, internal RBAC roles, and MFA posture."
         actions={
           <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setInviteOpen(true)}>
             Invite User
@@ -178,8 +178,8 @@ export function PlatformUsersPage() {
       <Modal
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
-        title="Invite Platform User (Demo)"
-        description="Adds a simulated operator account to local browser state."
+        title="Invite Platform User"
+        description="Adds a new operator account to the platform directory."
         size="sm"
         footer={
           <>

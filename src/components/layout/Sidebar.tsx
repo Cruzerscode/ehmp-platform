@@ -80,7 +80,7 @@ export const NAV_ITEMS: Array<{
   {
     id: 'settings',
     label: 'Settings',
-    description: 'Platform defaults, local sandbox controls, and architecture notes.',
+    description: 'Platform defaults, workspace controls, and architecture notes.',
     Icon: Settings,
   },
 ];
@@ -193,15 +193,15 @@ export function Sidebar() {
           })}
         </nav>
 
-        {/* Demo Environment Notice + Collapse Control */}
+        {/* Platform Footer + Collapse Control */}
         <div className="border-t border-white/10 p-3 space-y-2.5 shrink-0">
           {!collapsed ? (
             <div className="px-2.5 py-2 rounded-md bg-white/[0.05] border border-white/10">
-              <p className="text-[11px] font-medium text-amber-300 leading-tight">
-                Demonstration Data
+              <p className="text-[11px] font-medium text-white leading-tight">
+                Enterprise Control Plane
               </p>
               <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-                Local browser state only. Non-production environment.
+                Multi-tenant hospital ERP administration.
               </p>
             </div>
           ) : null}

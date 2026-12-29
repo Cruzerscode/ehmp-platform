@@ -8,13 +8,17 @@ import {
   ChevronRight,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
+  Link2,
   Plus,
   Search,
 } from 'lucide-react';
 import { HOSPITAL_TYPES } from '../data/seedData';
 import { useEHMP } from '../context/EHMPContext';
+import { useHospitalOps } from '../context/HospitalOpsContext';
 import { downloadCsv, formatDate } from '../services/formatters';
+import { buildCleanHospitalPortalUrl, buildHospitalPortalUrl, copyHospitalPortalUrl } from '../services/portalLink';
 import { DeploymentType, HospitalRecord, HospitalStatus } from '../types/ehmp';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -31,6 +35,7 @@ const PAGE_SIZE = 7;
 
 export function HospitalsPage() {
   const { state, selectedHospitalId, setSelectedHospitalId, notify } = useEHMP();
+  const { launchHospital, previewHospitalPortal } = useHospitalOps();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | HospitalStatus>('all');
   const [deployFilter, setDeployFilter] = useState<'all' | DeploymentType>('all');
@@ -111,7 +116,7 @@ export function HospitalsPage() {
 
   const handleExport = () => {
     downloadCsv(
-      'ehmp-hospitals-demo.csv',
+      'ehmp-hospitals.csv',
       ['Tenant Code', 'Hospital Name', 'Type', 'City', 'Country', 'Deployment', 'Plan', 'Status', 'Registered', 'Administrator', 'Admin Email'],
       filtered.map((h) => [
         h.tenantCode,
@@ -127,7 +132,7 @@ export function HospitalsPage() {
         h.administrators[0]?.email ?? '',
       ])
     );
-    notify('success', 'CSV exported', `Exported ${filtered.length} demonstration hospital rows.`);
+    notify('success', 'CSV exported', `Exported ${filtered.length} hospital records.`);
   };
 
   const clearFilters = () => {
@@ -138,10 +143,19 @@ export function HospitalsPage() {
     setPage(1);
   };
 
+  const handleCopyPortalLink = async (hospital: HospitalRecord) => {
+    const { ok, url } = await copyHospitalPortalUrl(hospital);
+    if (ok) {
+      notify('success', 'Portal link copied', `${hospital.name} self-contained portal URL copied to clipboard.`);
+    } else {
+      notify('info', 'Portal link ready', url);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
-        meta={`Tenant Directory · ${state.hospitals.length} demonstration hospitals`}
+        meta={`Tenant Directory · ${state.hospitals.length} subscribed hospitals`}
         title="Hospitals"
         description="Manage subscribed hospital organizations, review deployment and subscription posture, register new tenants, or inspect full account configurations."
         actions={
@@ -244,16 +258,36 @@ export function HospitalsPage() {
 
         {/* Table */}
         {paginated.length === 0 ? (
-          <EmptyState
-            icon={<Building2 className="w-5 h-5" />}
-            title="No matching hospitals"
-            description="Adjust your search terms or filters, or register a new demonstration hospital tenant."
-            action={
-              <Button variant="secondary" onClick={clearFilters}>
-                Clear Filters
-              </Button>
-            }
-          />
+          state.hospitals.length === 0 ? (
+            <EmptyState
+              icon={<Building2 className="w-5 h-5" />}
+              title="No hospitals registered yet"
+              description="Onboard your first hospital tenant to create its operational workspace, licence key, and deployment record."
+              action={
+                <Button
+                  variant="primary"
+                  icon={<Plus className="w-4 h-4" />}
+                  onClick={() => {
+                    setEditingHospital(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  Register Your First Hospital
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<Building2 className="w-5 h-5" />}
+              title="No matching hospitals"
+              description="Adjust your search terms or filters, or register a new hospital tenant."
+              action={
+                <Button variant="secondary" onClick={clearFilters}>
+                  Clear Filters
+                </Button>
+              }
+            />
+          )
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -359,7 +393,43 @@ export function HospitalsPage() {
                         <StatusIndicator status={hospital.status} compact />
                       </td>
                       <td className="py-3 px-5">
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon={<ExternalLink className="w-3.5 h-3.5" />}
+                            onClick={() => launchHospital(hospital.id)}
+                          >
+                            Launch Hospital Workspace
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<Link2 className="w-3.5 h-3.5" />}
+                            onClick={() => void handleCopyPortalLink(hospital)}
+                            title={`Copy ${buildCleanHospitalPortalUrl(hospital.tenantCode)}`}
+                          >
+                            Copy Portal Link
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<Eye className="w-3.5 h-3.5" />}
+                            onClick={() => previewHospitalPortal(hospital.id)}
+                            title="Preview standalone hospital portal in this tab"
+                          >
+                            Preview Hospital Portal
+                          </Button>
+                          <a
+                            href={buildHospitalPortalUrl(hospital)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Open Live Hospital Link in a new tab"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-[#0F172A] hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                            <span>Open Live Hospital Link</span>
+                          </a>
                           <button
                             type="button"
                             onClick={() => setSelectedHospitalId(hospital.id)}

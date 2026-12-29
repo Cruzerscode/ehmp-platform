@@ -17,6 +17,8 @@ import { ADMIN_PROFILE } from '../../data/seedData';
 import { useEHMP } from '../../context/EHMPContext';
 import { formatRelativeTime } from '../../services/formatters';
 import { NAV_ITEMS } from './Sidebar';
+import { NetworkSyncStatusPill } from '../ui/NetworkSyncStatusPill';
+import { PWAInstallButton } from '../ui/PWAInstallButton';
 
 export function TopBar() {
   const {
@@ -288,6 +290,9 @@ export function TopBar() {
           ) : null}
         </div>
 
+        <NetworkSyncStatusPill />
+        <PWAInstallButton compact />
+
         {/* Notifications Popover */}
         <div ref={alertsRef} className="relative">
           <button
@@ -312,7 +317,7 @@ export function TopBar() {
               <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
                 <div>
                   <p className="text-sm font-semibold text-[#0F172A]">Alerts</p>
-                  <p className="text-xs text-slate-500">Demo subscription &amp; deployment notices</p>
+                  <p className="text-xs text-slate-500">Subscription &amp; deployment notices</p>
                 </div>
                 {unreadAlerts > 0 ? (
                   <button
@@ -326,28 +331,37 @@ export function TopBar() {
                 ) : null}
               </div>
               <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                {state.alerts.map((alert) => (
-                  <button
-                    key={alert.id}
-                    type="button"
-                    onClick={() => {
-                      markAlertRead(alert.id);
-                      navigate(alert.targetSection, alert.targetSection === 'hospitals' ? alert.targetId : undefined);
-                      setAlertsOpen(false);
-                    }}
-                    className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors ${
-                      alert.read ? 'opacity-70' : 'bg-slate-50/60'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-medium text-[#0F172A] leading-snug">{alert.title}</p>
-                      <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap shrink-0">
-                        {formatRelativeTime(alert.timestamp)}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-600 leading-relaxed">{alert.description}</p>
-                  </button>
-                ))}
+                {state.alerts.length === 0 ? (
+                  <div className="px-4 py-8 text-center">
+                    <p className="text-sm font-medium text-[#0F172A]">All clear</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      No billing, licence, or deployment alerts at the moment.
+                    </p>
+                  </div>
+                ) : (
+                  state.alerts.map((alert) => (
+                    <button
+                      key={alert.id}
+                      type="button"
+                      onClick={() => {
+                        markAlertRead(alert.id);
+                        navigate(alert.targetSection, alert.targetSection === 'hospitals' ? alert.targetId : undefined);
+                        setAlertsOpen(false);
+                      }}
+                      className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors ${
+                        alert.read ? 'opacity-70' : 'bg-slate-50/60'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-medium text-[#0F172A] leading-snug">{alert.title}</p>
+                        <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap shrink-0">
+                          {formatRelativeTime(alert.timestamp)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-600 leading-relaxed">{alert.description}</p>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           ) : null}
@@ -387,7 +401,7 @@ export function TopBar() {
               <div className="px-4 py-3 border-b border-slate-100">
                 <p className="text-sm font-semibold text-[#0F172A]">{ADMIN_PROFILE.name}</p>
                 <p className="text-xs text-slate-500 truncate">{ADMIN_PROFILE.email}</p>
-                <p className="text-[11px] text-slate-400 mt-1">{ADMIN_PROFILE.role} · Demo session</p>
+                <p className="text-[11px] text-slate-400 mt-1">{ADMIN_PROFILE.role}</p>
               </div>
               <div className="p-1.5 space-y-0.5">
                 <button

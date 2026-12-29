@@ -14,8 +14,8 @@ const EMPTY_PLAN: Omit<SubscriptionPlan, 'id'> = {
   code: '',
   targetAudience: '',
   description: '',
-  monthlyPrice: 2000,
-  annualPrice: 20400,
+  monthlyPrice: 250000,
+  annualPrice: 2550000,
   trialDays: 21,
   maxUsers: 200,
   maxStorageGb: 1000,
@@ -95,7 +95,7 @@ export function SubscriptionsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        meta="Commercial Packaging · Demonstration Pricing (USD)"
+        meta="Commercial Packaging · NGN (₦)"
         title="Subscriptions & Plans"
         description="Define subscription tiers, user and storage quotas, trial durations, and module entitlements. Inspect active hospital renewal schedules below."
         actions={
@@ -187,7 +187,7 @@ export function SubscriptionsPage() {
             Tenant Subscription Schedule
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Active terms, billing cadences, and renewal dates (demonstration data)
+            Active terms, billing cadences, and renewal dates
           </p>
         </div>
         <div className="overflow-x-auto">
@@ -203,36 +203,52 @@ export function SubscriptionsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {state.hospitals.map((h) => {
-                const plan = state.plans.find((p) => p.id === h.planId);
-                const amount = plan
-                  ? h.billingCycle === 'annual'
-                    ? plan.annualPrice
-                    : plan.monthlyPrice
-                  : 0;
-                return (
-                  <tr
-                    key={h.id}
-                    onClick={() => navigate('hospitals', h.id)}
-                    className="hover:bg-slate-50 cursor-pointer transition-colors"
-                  >
-                    <td className="py-3 px-5 font-medium text-[#0F172A]">{h.name}</td>
-                    <td className="py-3 px-3 text-slate-700 whitespace-nowrap">{plan?.name ?? '—'}</td>
-                    <td className="py-3 px-3 capitalize text-slate-600 hidden sm:table-cell">
-                      {h.billingCycle}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums text-[#0F172A] whitespace-nowrap">
-                      {formatCurrency(amount)}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                      {formatDate(h.renewalDate)}
-                    </td>
-                    <td className="py-3 px-5 text-right">
-                      <StatusIndicator status={h.subscriptionStatus} compact />
-                    </td>
-                  </tr>
-                );
-              })}
+              {state.hospitals.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 px-5 text-center">
+                    <p className="text-sm font-medium text-[#0F172A]">No subscribed hospitals yet</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Register a hospital tenant to assign a plan and track its renewal schedule.
+                    </p>
+                    <div className="mt-4">
+                      <Button variant="primary" size="sm" onClick={() => navigate('hospitals')}>
+                        Go to Hospitals
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                state.hospitals.map((h) => {
+                  const plan = state.plans.find((p) => p.id === h.planId);
+                  const amount = plan
+                    ? h.billingCycle === 'annual'
+                      ? plan.annualPrice
+                      : plan.monthlyPrice
+                    : 0;
+                  return (
+                    <tr
+                      key={h.id}
+                      onClick={() => navigate('hospitals', h.id)}
+                      className="hover:bg-slate-50 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3 px-5 font-medium text-[#0F172A]">{h.name}</td>
+                      <td className="py-3 px-3 text-slate-700 whitespace-nowrap">{plan?.name ?? '—'}</td>
+                      <td className="py-3 px-3 capitalize text-slate-600 hidden sm:table-cell">
+                        {h.billingCycle}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#0F172A] whitespace-nowrap">
+                        {formatCurrency(amount, 'NGN')}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        {formatDate(h.renewalDate)}
+                      </td>
+                      <td className="py-3 px-5 text-right">
+                        <StatusIndicator status={h.subscriptionStatus} compact />
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -290,7 +306,7 @@ export function SubscriptionsPage() {
                 />
               </FormField>
             </div>
-            <FormField label="Monthly price (USD)" htmlFor="plan-mo" required error={errors.monthlyPrice}>
+            <FormField label="Monthly price (NGN ₦)" htmlFor="plan-mo" required error={errors.monthlyPrice}>
               <input
                 id="plan-mo"
                 type="number"
@@ -300,7 +316,7 @@ export function SubscriptionsPage() {
                 className={`${inputClassName} font-mono tabular-nums`}
               />
             </FormField>
-            <FormField label="Annual price (USD)" htmlFor="plan-yr" required error={errors.annualPrice}>
+            <FormField label="Annual price (NGN ₦)" htmlFor="plan-yr" required error={errors.annualPrice}>
               <input
                 id="plan-yr"
                 type="number"

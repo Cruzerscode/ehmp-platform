@@ -18,7 +18,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <TopBar />
         {state.settings.maintenanceBannerEnabled && state.settings.maintenanceBannerMessage ? (
           <div className="px-4 sm:px-6 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-900">
-            <span className="font-medium">Notice (Demo setting):</span>{' '}
+            <span className="font-medium">Platform notice:</span>{' '}
             {state.settings.maintenanceBannerMessage}
           </div>
         ) : null}
@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {state.settings.operatorOrganization} · EHMP Control Centre
           </span>
           <span>
-            Demonstration prototype — all records are simulated locally in this browser.
+            Enterprise Hospital Management Platform
           </span>
         </footer>
       </div>

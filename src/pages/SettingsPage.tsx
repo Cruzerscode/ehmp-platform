@@ -1,18 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { RotateCcw, Save } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, Save, Upload } from 'lucide-react';
 import { CURRENCIES, TIMEZONES } from '../data/seedData';
 import { useEHMP } from '../context/EHMPContext';
 import { formatDate, isValidEmail } from '../services/formatters';
-import { PlatformSettings } from '../types/ehmp';
+import { EHMPState, PlatformSettings } from '../types/ehmp';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { FormField, inputClassName } from '../components/ui/FormField';
 import { PageHeader } from '../components/ui/PageHeader';
+import { PWAInstallButton } from '../components/ui/PWAInstallButton';
 
 export function SettingsPage() {
-  const { state, updateSettings, resetDemoData, notify } = useEHMP();
+  const { state, updateSettings, restoreState, notify } = useEHMP();
   const [draft, setDraft] = useState<PlatformSettings>(state.settings);
-  const [resetOpen, setResetOpen] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<EHMPState | null>(null);
+  const [pendingFileName, setPendingFileName] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setDraft(state.settings);
@@ -31,12 +34,68 @@ export function SettingsPage() {
     updateSettings(draft);
   };
 
+  const handleExportBackup = () => {
+    try {
+      const payload = {
+        format: 'ehmp-platform-backup-v1',
+        exportedAt: new Date().toISOString(),
+        data: state,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `ehmp-control-plane-backup-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      notify('success', 'Backup downloaded', 'Full platform configuration and tenant directory exported.');
+    } catch {
+      notify('error', 'Export failed', 'Unable to generate the JSON backup file.');
+    }
+  };
+
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const candidate: EHMPState =
+          parsed && parsed.format === 'ehmp-platform-backup-v1' && parsed.data
+            ? parsed.data
+            : parsed;
+
+        if (
+          !candidate ||
+          !Array.isArray(candidate.hospitals) ||
+          !Array.isArray(candidate.plans) ||
+          !Array.isArray(candidate.modules) ||
+          !candidate.settings
+        ) {
+          notify('error', 'Invalid backup file', 'The selected JSON does not match the EHMP platform schema.');
+          return;
+        }
+        setPendingFileName(file.name);
+        setPendingRestore(candidate);
+      } catch {
+        notify('error', 'Unreadable JSON file', 'Please select a valid EHMP JSON backup snapshot.');
+      }
+    };
+    reader.readAsText(file);
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
-        meta="Configuration · Local Browser State"
+        meta="Configuration · Global Platform Controls"
         title="Platform Settings"
-        description="Configure global onboarding defaults, notice banner preferences, demonstration sandbox reset controls, and view target production architecture seams."
+        description="Configure global onboarding defaults, notice banner preferences, JSON backup & restore, and offline application installation."
         actions={
           <Button variant="primary" icon={<Save className="w-4 h-4" />} onClick={handleSave}>
             Save Settings
@@ -157,7 +216,7 @@ export function SettingsPage() {
                   Require MFA for hospital administrators
                 </p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Policy flag reserved for future identity provider integration.
+                  Enforced when external identity provider (OIDC / SAML) is connected.
                 </p>
               </div>
               <input
@@ -173,10 +232,10 @@ export function SettingsPage() {
             <label className="flex items-start justify-between gap-4 cursor-pointer">
               <div>
                 <p className="text-sm font-medium text-[#0F172A]">
-                  Show top maintenance notice banner
+                  Show top operational notice banner
                 </p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Displays a quiet amber notice beneath the navigation bar across this prototype.
+                  Displays a quiet amber maintenance or release notice beneath the top navigation bar.
                 </p>
               </div>
               <input
@@ -205,54 +264,75 @@ export function SettingsPage() {
           </section>
         </form>
 
-        {/* Right Column: Demo Data Reset & Target Architecture */}
+        {/* Right Column: Database Backup & Restore + App Install */}
         <div className="xl:col-span-4 space-y-6">
           <section className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
             <h2 className="text-sm font-semibold text-[#0F172A] font-display">
-              Demonstration Sandbox Data
+              Database Backup &amp; Restore
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              This prototype stores all hospitals, branding assets, plans, licences, deployments, and activity logs in your browser&apos;s <span className="font-mono">localStorage</span>. No external database or cloud backend is connected.
+              Export a full JSON snapshot of all hospitals, subscription plans, licences, deployments, and audit logs for offsite archival, or restore from a previous backup.
             </p>
             <p className="text-xs text-slate-500 font-mono">
-              Seeded: {formatDate(state.lastResetAt, true)}
+              Initialized: {formatDate(state.lastResetAt, true)}
             </p>
-            <Button
-              variant="secondary"
-              icon={<RotateCcw className="w-3.5 h-3.5" />}
-              onClick={() => setResetOpen(true)}
-            >
-              Reset Demo Data
-            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleFileSelected}
+              className="hidden"
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Download className="w-3.5 h-3.5" />}
+                onClick={handleExportBackup}
+              >
+                Download Backup
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Upload className="w-3.5 h-3.5" />}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Restore JSON
+              </Button>
+            </div>
+            <div className="pt-2 border-t border-slate-100">
+              <PWAInstallButton />
+            </div>
           </section>
 
           <section className="bg-white border border-slate-200 rounded-lg p-6 space-y-3">
             <h2 className="text-sm font-semibold text-[#0F172A] font-display">
-              Planned Backend Architecture
+              Production Infrastructure
             </h2>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Frontend state and storage adapters are isolated under <span className="font-mono">src/services/</span> and <span className="font-mono">src/context/</span> for straightforward replacement with:
+              EHMP runs offline-first with automatic background synchronization when connected to your cloud backend.
             </p>
             <ul className="space-y-2 text-xs text-slate-700 pt-1">
               <li className="flex justify-between gap-2 pb-1.5 border-b border-slate-100">
-                <span className="text-slate-500">API layer</span>
-                <span className="font-medium">NestJS REST / GraphQL</span>
+                <span className="text-slate-500">Default currency</span>
+                <span className="font-medium font-mono">NGN (₦)</span>
               </li>
               <li className="flex justify-between gap-2 pb-1.5 border-b border-slate-100">
-                <span className="text-slate-500">Database &amp; ORM</span>
-                <span className="font-medium">PostgreSQL + Prisma</span>
+                <span className="text-slate-500">Default time zone</span>
+                <span className="font-medium font-mono">Africa/Lagos</span>
+              </li>
+              <li className="flex justify-between gap-2 pb-1.5 border-b border-slate-100">
+                <span className="text-slate-500">Offline storage</span>
+                <span className="font-medium">Local Cache + Sync Queue</span>
               </li>
               <li className="flex justify-between gap-2 pb-1.5 border-b border-slate-100">
                 <span className="text-slate-500">Tenancy model</span>
-                <span className="font-medium">Isolated schema per tenant</span>
-              </li>
-              <li className="flex justify-between gap-2 pb-1.5 border-b border-slate-100">
-                <span className="text-slate-500">Auth &amp; RBAC</span>
-                <span className="font-medium">OIDC / SAML + MFA</span>
+                <span className="font-medium">Isolated per hospital</span>
               </li>
               <li className="flex justify-between gap-2">
-                <span className="text-slate-500">Provisioning</span>
-                <span className="font-medium">Async worker pipeline</span>
+                <span className="text-slate-500">Cloud sync adapter</span>
+                <span className="font-medium">Supabase PostgREST</span>
               </li>
             </ul>
           </section>
@@ -260,13 +340,25 @@ export function SettingsPage() {
       </div>
 
       <ConfirmDialog
-        open={resetOpen}
-        onClose={() => setResetOpen(false)}
-        title="Reset all demonstration data?"
-        description="Restores the default 12 sample hospitals, plans, deployments, licences, branding themes, and activity log entries."
-        confirmLabel="Reset Sandbox"
-        destructive
-        onConfirm={resetDemoData}
+        open={Boolean(pendingRestore)}
+        onClose={() => {
+          setPendingRestore(null);
+          setPendingFileName('');
+        }}
+        title="Restore platform backup?"
+        description={
+          pendingRestore
+            ? `Replace current Control Plane state with "${pendingFileName}" (${pendingRestore.hospitals.length} hospitals, ${pendingRestore.plans.length} plans, ${pendingRestore.licenses.length} licences).`
+            : ''
+        }
+        confirmLabel="Restore Backup"
+        onConfirm={() => {
+          if (pendingRestore) {
+            restoreState(pendingRestore);
+          }
+          setPendingRestore(null);
+          setPendingFileName('');
+        }}
       />
     </div>
   );

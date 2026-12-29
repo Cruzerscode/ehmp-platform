@@ -20,7 +20,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { REVENUE_TREND_DATA } from '../data/seedData';
 import { useEHMP } from '../context/EHMPContext';
 import { daysUntil, formatCurrency, formatDate, formatRelativeTime } from '../services/formatters';
 import { Button } from '../components/ui/Button';
@@ -106,13 +105,31 @@ export function OverviewPage() {
     [state.hospitals]
   );
 
+  const trendData = useMemo(() => {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const currentYear = new Date().getFullYear();
+    return months.map((month, idx) => {
+      const monthEnd = new Date(currentYear, idx + 1, 0, 23, 59, 59).getTime();
+      const registeredByMonth = state.hospitals.filter(
+        (h) => new Date(h.registrationDate).getTime() <= monthEnd
+      );
+      const mrr = registeredByMonth.reduce((sum, h) => {
+        if (h.status === 'suspended' || h.status === 'trial') return sum;
+        const plan = state.plans.find((p) => p.id === h.planId);
+        if (!plan) return sum;
+        return sum + (h.billingCycle === 'annual' ? Math.round(plan.annualPrice / 12) : plan.monthlyPrice);
+      }, 0);
+      return { month, mrr, totalHospitals: registeredByMonth.length };
+    });
+  }, [state.hospitals, state.plans]);
+
   const kpiCards = [
     { label: 'Total hospitals', value: String(metrics.total), detail: `${metrics.active} operational · ${metrics.trial} trial` },
-    { label: 'Active hospitals', value: String(metrics.active), detail: 'Live demo tenant records' },
+    { label: 'Active hospitals', value: String(metrics.active), detail: 'Live tenant accounts' },
     { label: 'Trial hospitals', value: String(metrics.trial), detail: 'Evaluation window active' },
     { label: 'Suspended hospitals', value: String(metrics.suspended), detail: 'Action required on billing' },
-    { label: 'Monthly recurring revenue', value: formatCurrency(metrics.mrr), detail: 'Demo USD equivalent', mono: true },
-    { label: 'Annual recurring revenue', value: formatCurrency(metrics.arr, 'USD', true), detail: `${formatCurrency(metrics.arr)} annualized`, mono: true },
+    { label: 'Monthly recurring revenue', value: formatCurrency(metrics.mrr, 'NGN'), detail: 'Nigerian Naira (NGN)', mono: true },
+    { label: 'Annual recurring revenue', value: formatCurrency(metrics.arr, 'NGN', true), detail: `${formatCurrency(metrics.arr, 'NGN')} annualized`, mono: true },
     { label: 'Active subscriptions', value: String(metrics.activeSubscriptions), detail: `${state.plans.length} commercial plans` },
     { label: 'Expiring subscriptions', value: String(metrics.expiringSubscriptions), detail: 'Due within 45 days' },
   ];
@@ -120,7 +137,7 @@ export function OverviewPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        meta="Platform Overview · Demonstration Metrics (Non-Production)"
+        meta="Platform Overview · Live Control Plane"
         title="Control Centre Dashboard"
         description="Consolidated view of subscribed hospitals, recurring revenue estimates, deployment distribution, and recent administrative activity."
         actions={
@@ -134,6 +151,30 @@ export function OverviewPage() {
           </>
         }
       />
+
+      {state.hospitals.length === 0 ? (
+        <section className="bg-white border border-slate-200 rounded-lg p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5 max-w-2xl">
+            <p className="text-xs font-medium uppercase tracking-wider text-[#1D4ED8]">
+              Production Workspace Ready
+            </p>
+            <h2 className="text-lg font-semibold font-display text-[#0F172A]">
+              Register your first hospital tenant to go live
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Your global NGN subscription plans ({state.plans.length}) and module catalogue ({state.modules.length}) are ready. Onboard a hospital to generate its tenant workspace, licence key, deployment record, and clean operational database.
+            </p>
+          </div>
+          <Button
+            variant="primary"
+            icon={<Plus className="w-4 h-4" />}
+            onClick={() => setAddOpen(true)}
+            className="shrink-0"
+          >
+            Register Your First Hospital
+          </Button>
+        </section>
+      ) : null}
 
       {/* 8 Key KPI Strip — single clean grid with subtle hairlines */}
       <section aria-label="Platform key metrics" className="bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -165,16 +206,16 @@ export function OverviewPage() {
                 Subscription Revenue Trend (MRR)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Illustrative monthly recurring revenue curve for FY 2026 (demo data, USD)
+                Live cumulative MRR curve derived from registered hospitals (NGN)
               </p>
             </div>
             <span className="text-xs font-mono tabular-nums text-slate-600">
-              Current MRR: <strong className="text-[#0F172A]">{formatCurrency(metrics.mrr)}</strong>
+              Current MRR: <strong className="text-[#0F172A]">{formatCurrency(metrics.mrr, 'NGN')}</strong>
             </span>
           </div>
           <div className="h-[260px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={REVENUE_TREND_DATA} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+              <AreaChart data={trendData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="mrrGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#1D4ED8" stopOpacity={0.14} />
@@ -192,11 +233,11 @@ export function OverviewPage() {
                   tick={{ fontSize: 11, fill: '#64748B' }}
                   axisLine={false}
                   tickLine={false}
-                  tickFormatter={(v) => `$${Math.round(v / 1000)}k`}
-                  width={48}
+                  tickFormatter={(v) => formatCurrency(Number(v), 'NGN', true)}
+                  width={68}
                 />
                 <Tooltip
-                  formatter={(value: unknown) => [formatCurrency(Number(value)), 'MRR (Demo)']}
+                  formatter={(value: unknown) => [formatCurrency(Number(value), 'NGN'), 'MRR']}
                   contentStyle={{
                     backgroundColor: '#FFFFFF',
                     border: '1px solid #CBD5E1',
@@ -288,7 +329,7 @@ export function OverviewPage() {
                 Hospital Registration Trends
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Cumulative demonstration onboarding count by month (FY 2026)
+                Cumulative hospital onboarding count by month ({new Date().getFullYear()})
               </p>
             </div>
             <button
@@ -302,7 +343,7 @@ export function OverviewPage() {
           </div>
           <div className="h-[220px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={REVENUE_TREND_DATA} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+              <BarChart data={trendData} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                 <XAxis
                   dataKey="month"
@@ -346,7 +387,7 @@ export function OverviewPage() {
           <div className="divide-y divide-slate-100 flex-1">
             {subscriptionAlerts.length === 0 ? (
               <p className="px-5 py-8 text-sm text-slate-500 text-center">
-                No urgent subscription alerts in demonstration state.
+                No urgent subscription alerts at this time.
               </p>
             ) : (
               subscriptionAlerts.map((hospital) => {
@@ -407,39 +448,60 @@ export function OverviewPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {recentHospitals.map((h) => (
-                  <tr
-                    key={h.id}
-                    onClick={() => navigate('hospitals', h.id)}
-                    className="hover:bg-slate-50 cursor-pointer transition-colors"
-                  >
-                    <td className="py-3 px-5">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <HospitalMark
-                          name={h.name}
-                          logoDataUrl={h.branding.logoDataUrl}
-                          primaryColor={h.branding.primaryColor}
+                {recentHospitals.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-10 px-5 text-center">
+                      <p className="text-sm font-medium text-[#0F172A]">No hospitals registered yet</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Add your first hospital tenant to begin provisioning workspaces and licences.
+                      </p>
+                      <div className="mt-4">
+                        <Button
+                          variant="primary"
                           size="sm"
-                        />
-                        <div className="min-w-0">
-                          <p className="font-medium text-[#0F172A] truncate">{h.name}</p>
-                          <p className="text-xs text-slate-500 truncate">
-                            {h.city}, {h.country}
-                          </p>
-                        </div>
+                          icon={<Plus className="w-3.5 h-3.5" />}
+                          onClick={() => setAddOpen(true)}
+                        >
+                          Register Your First Hospital
+                        </Button>
                       </div>
                     </td>
-                    <td className="py-3 px-3 text-slate-600 capitalize hidden sm:table-cell whitespace-nowrap">
-                      {h.deploymentType}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                      {formatDate(h.registrationDate)}
-                    </td>
-                    <td className="py-3 px-5 text-right">
-                      <StatusIndicator status={h.status} compact />
-                    </td>
                   </tr>
-                ))}
+                ) : (
+                  recentHospitals.map((h) => (
+                    <tr
+                      key={h.id}
+                      onClick={() => navigate('hospitals', h.id)}
+                      className="hover:bg-slate-50 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3 px-5">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <HospitalMark
+                            name={h.name}
+                            logoDataUrl={h.branding.logoDataUrl}
+                            primaryColor={h.branding.primaryColor}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-medium text-[#0F172A] truncate">{h.name}</p>
+                            <p className="text-xs text-slate-500 truncate">
+                              {h.city}, {h.country}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-slate-600 capitalize hidden sm:table-cell whitespace-nowrap">
+                        {h.deploymentType}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        {formatDate(h.registrationDate)}
+                      </td>
+                      <td className="py-3 px-5 text-right">
+                        <StatusIndicator status={h.status} compact />
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -451,26 +513,35 @@ export function OverviewPage() {
               <h2 className="text-base font-semibold text-[#0F172A] font-display">
                 Recent Platform Activity
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">Live session &amp; demo audit events</p>
+              <p className="text-xs text-slate-500 mt-0.5">Administrative audit events</p>
             </div>
             <Server className="w-4 h-4 text-slate-400 shrink-0" />
           </div>
           <div className="divide-y divide-slate-100 flex-1">
-            {recentActivities.map((entry) => (
-              <div key={entry.id} className="px-5 py-3">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-[13px] font-medium text-[#0F172A] leading-snug">
-                    {entry.action}
-                  </p>
-                  <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap shrink-0">
-                    {formatRelativeTime(entry.timestamp)}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5 truncate">
-                  {entry.targetName} · {entry.actorName}
+            {recentActivities.length === 0 ? (
+              <div className="px-5 py-10 text-center">
+                <p className="text-sm font-medium text-[#0F172A]">No activity recorded yet</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Tenant onboarding, plan edits, and settings updates will appear here.
                 </p>
               </div>
-            ))}
+            ) : (
+              recentActivities.map((entry) => (
+                <div key={entry.id} className="px-5 py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-[13px] font-medium text-[#0F172A] leading-snug">
+                      {entry.action}
+                    </p>
+                    <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap shrink-0">
+                      {formatRelativeTime(entry.timestamp)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5 truncate">
+                    {entry.targetName} · {entry.actorName}
+                  </p>
+                </div>
+              ))
+            )}
           </div>
           <div className="px-5 py-3 bg-slate-50 border-t border-slate-200">
             <button
