@@ -14,12 +14,19 @@ interface LanDatabaseFile {
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
+const BACKUPS_DIR = path.resolve(DATA_DIR, 'backups');
 const DB_PATH = path.resolve(DATA_DIR, 'multiv8x-hospital-db.json');
 const NODE_CONFIG_PATH = path.resolve(DATA_DIR, 'hospital-node.json');
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
+const MAX_BACKUP_DAYS = 14;
+const BACKUP_FILE_REGEX = /^multiv8x-backup-(\d{4}-\d{2}-\d{2})\.json$/;
 
-// Ensure resolved database and config paths strictly stay inside DATA_DIR
-if (!DB_PATH.startsWith(DATA_DIR + path.sep) || !NODE_CONFIG_PATH.startsWith(DATA_DIR + path.sep)) {
+// Ensure resolved database, config, and backup paths strictly stay inside DATA_DIR
+if (
+  !DB_PATH.startsWith(DATA_DIR + path.sep) ||
+  !NODE_CONFIG_PATH.startsWith(DATA_DIR + path.sep) ||
+  !BACKUPS_DIR.startsWith(DATA_DIR + path.sep)
+) {
   throw new Error('Invalid server data file path configuration.');
 }
 
@@ -114,6 +121,51 @@ function readDatabase(): LanDatabaseFile {
   }
 }
 
+function pruneOldBackups(): void {
+  if (!fs.existsSync(BACKUPS_DIR)) return;
+  const cutoffMs = Date.now() - MAX_BACKUP_DAYS * 24 * 60 * 60 * 1000;
+  const entries = fs.readdirSync(BACKUPS_DIR);
+  for (const name of entries) {
+    const match = BACKUP_FILE_REGEX.exec(name);
+    if (!match) continue;
+    const dateMs = Date.parse(`${match[1]}T00:00:00.000Z`);
+    if (!Number.isFinite(dateMs) || dateMs >= cutoffMs) continue;
+    const targetPath = path.resolve(BACKUPS_DIR, name);
+    if (!targetPath.startsWith(BACKUPS_DIR + path.sep)) continue;
+    try {
+      fs.unlinkSync(targetPath);
+    } catch {
+      // Ignore individual cleanup errors so saves remain resilient
+    }
+  }
+}
+
+function writeDailyBackup(snapshot: LanDatabaseFile): void {
+  try {
+    if (!fs.existsSync(BACKUPS_DIR)) {
+      fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const backupName = `multiv8x-backup-${today}.json`;
+    const backupPath = path.resolve(BACKUPS_DIR, backupName);
+    const tmpBackupPath = path.resolve(
+      BACKUPS_DIR,
+      `multiv8x-backup-${today}.${process.pid}.${Date.now()}.tmp`
+    );
+    if (
+      !backupPath.startsWith(BACKUPS_DIR + path.sep) ||
+      !tmpBackupPath.startsWith(BACKUPS_DIR + path.sep)
+    ) {
+      return;
+    }
+    fs.writeFileSync(tmpBackupPath, JSON.stringify(snapshot), 'utf8');
+    fs.renameSync(tmpBackupPath, backupPath);
+    pruneOldBackups();
+  } catch {
+    // Do not fail primary database write if daily snapshot creation hits a disk error
+  }
+}
+
 function writeDatabaseAtomic(next: LanDatabaseFile): void {
   ensureDataDir();
   const tmpName = `multiv8x-hospital-db.${process.pid}.${Date.now()}.tmp`;
@@ -123,6 +175,7 @@ function writeDatabaseAtomic(next: LanDatabaseFile): void {
   }
   fs.writeFileSync(tmpPath, JSON.stringify(next), 'utf8');
   fs.renameSync(tmpPath, DB_PATH);
+  writeDailyBackup(next);
 }
 
 const app = express();

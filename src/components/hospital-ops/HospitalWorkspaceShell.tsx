@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Baby,
   BedDouble,
@@ -8,6 +9,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Mail,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -23,10 +25,18 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useEHMP } from '../../context/EHMPContext';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
 import { ROLE_LABELS } from '../../services/hospitalOpsStorage';
 import { ROLE_PERMISSIONS } from '../../services/clinicalSafety';
-import { getContrastText, isValidHexColor } from '../../services/formatters';
+import {
+  formatBillingCycleUnit,
+  formatCurrency,
+  formatDate,
+  getContractedBillingAmount,
+  getContrastText,
+  isValidHexColor,
+} from '../../services/formatters';
 import { HospitalNavPage, HospitalStaffRole } from '../../types/hospitalOps';
 import { HospitalMark } from '../ui/HospitalMark';
 import { Multiv8XLogo } from '../ui/Multiv8XLogo';
@@ -127,6 +137,7 @@ export const HOSPITAL_NAV_ITEMS: Array<{
 ];
 
 export function HospitalWorkspaceShell({ children }: { children: React.ReactNode }) {
+  const { state: ehmpState } = useEHMP();
   const {
     activeHospital,
     activeData,
@@ -142,6 +153,57 @@ export function HospitalWorkspaceShell({ children }: { children: React.ReactNode
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [emergencyReadOnly, setEmergencyReadOnly] = useState(false);
+
+  const subscriptionStatus = useMemo(() => {
+    if (!activeHospital) {
+      return {
+        daysUntilRenewal: null as number | null,
+        isSuspended: false,
+        isPastGrace: false,
+        isInGrace: false,
+        isLocked: false,
+        showRenewalReminder: false,
+        contractedAmount: 0,
+      };
+    }
+
+    const plan = ehmpState.plans.find((p) => p.id === activeHospital.planId) ?? null;
+    const contractedAmount = getContractedBillingAmount(activeHospital, plan);
+    const isSuspended = activeHospital.status === 'suspended';
+
+    let daysUntilRenewal: number | null = null;
+    if (activeHospital.renewalDate) {
+      const dateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(activeHospital.renewalDate.trim());
+      const renewalMidnight = dateMatch
+        ? new Date(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3])).getTime()
+        : new Date(activeHospital.renewalDate).setHours(0, 0, 0, 0);
+      if (Number.isFinite(renewalMidnight)) {
+        const now = new Date();
+        const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        daysUntilRenewal = Math.ceil((renewalMidnight - todayMidnight) / 86400000);
+      }
+    }
+
+    const isPastGrace = daysUntilRenewal !== null && daysUntilRenewal < -3;
+    const isInGrace = daysUntilRenewal !== null && daysUntilRenewal < 0 && daysUntilRenewal >= -3;
+    const isLocked = isSuspended || isPastGrace;
+    const showRenewalReminder =
+      !isLocked &&
+      activeRole === 'hospital_admin' &&
+      daysUntilRenewal !== null &&
+      daysUntilRenewal <= 7;
+
+    return {
+      daysUntilRenewal,
+      isSuspended,
+      isPastGrace,
+      isInGrace,
+      isLocked,
+      showRenewalReminder,
+      contractedAmount,
+    };
+  }, [activeHospital, activeRole, ehmpState.plans]);
 
   const pendingCounts = useMemo(() => {
     if (!activeData) {
@@ -446,6 +508,72 @@ export function HospitalWorkspaceShell({ children }: { children: React.ReactNode
           </div>
         </header>
 
+        {/* Admin Renewal Reminder Banner (within 7 days or 3-day grace period) */}
+        {subscriptionStatus.showRenewalReminder ? (
+          <div
+            className={`px-4 sm:px-6 py-2.5 border-b text-xs flex flex-wrap items-center justify-between gap-2 ${
+              subscriptionStatus.isInGrace
+                ? 'bg-red-50 border-red-200 text-red-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle
+                className={`w-4 h-4 shrink-0 ${
+                  subscriptionStatus.isInGrace ? 'text-[#E52421]' : 'text-amber-600'
+                }`}
+              />
+              <span className="leading-snug">
+                {subscriptionStatus.isInGrace ? (
+                  <>
+                    <strong>Grace Period Active:</strong> Your Multiv8X subscription expired{' '}
+                    {Math.abs(subscriptionStatus.daysUntilRenewal ?? 0)} day
+                    {Math.abs(subscriptionStatus.daysUntilRenewal ?? 0) === 1 ? '' : 's'} ago. Renew
+                    within {Math.max(0, 3 + (subscriptionStatus.daysUntilRenewal ?? 0))} day(s) to
+                    avoid workspace interruption.
+                  </>
+                ) : (
+                  <>
+                    <strong>Subscription Renewal Due:</strong> Renews on{' '}
+                    <span className="font-mono font-semibold">
+                      {formatDate(activeHospital.renewalDate)}
+                    </span>{' '}
+                    ({subscriptionStatus.daysUntilRenewal === 0
+                      ? 'today'
+                      : `in ${subscriptionStatus.daysUntilRenewal} day${subscriptionStatus.daysUntilRenewal === 1 ? '' : 's'}`}
+                    ).
+                  </>
+                )}
+              </span>
+            </div>
+            <span className="font-mono font-semibold whitespace-nowrap">
+              {formatCurrency(subscriptionStatus.contractedAmount, activeHospital.currency)} /{' '}
+              {formatBillingCycleUnit(activeHospital.billingCycle)} ·{' '}
+              {ehmpState.settings.supportEmail || 'ops@multiv8x.com'}
+            </span>
+          </div>
+        ) : null}
+
+        {/* Persistent Emergency Read-Only Mode Bar */}
+        {subscriptionStatus.isLocked && emergencyReadOnly ? (
+          <div className="px-4 sm:px-6 py-2.5 bg-[#14171D] text-white border-b-2 border-[#E52421] text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-[#E52421] shrink-0" />
+              <span>
+                <strong>Emergency Read-Only Mode:</strong> Viewing active inpatients for patient
+                safety. Renewal is required to resume normal hospital operations.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEmergencyReadOnly(false)}
+              className="px-3 py-1 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-white whitespace-nowrap transition-colors"
+            >
+              Return to Renewal Notice
+            </button>
+          </div>
+        ) : null}
+
         <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
           {!currentModuleEnabled ? (
             <div className="bg-white border border-slate-200 rounded-lg p-10 text-center max-w-xl mx-auto mt-10">
@@ -491,6 +619,113 @@ export function HospitalWorkspaceShell({ children }: { children: React.ReactNode
           )}
         </main>
       </div>
+
+      {/* Subscription Renewal Required Full Lock Overlay */}
+      {subscriptionStatus.isLocked && !emergencyReadOnly ? (
+        <div
+          className="fixed inset-0 z-50 multiv8x-obsidian-hero flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Subscription Renewal Required"
+        >
+          <div className="w-full max-w-lg bg-[#14171D] border border-white/12 rounded-2xl shadow-2xl p-6 sm:p-8 text-white">
+            <div className="flex items-start justify-between gap-4 mb-5">
+              <div className="w-12 h-12 rounded-xl bg-red-500/15 border border-red-500/35 text-[#E52421] flex items-center justify-center shrink-0">
+                <Lock className="w-6 h-6" />
+              </div>
+              <Multiv8XLogo variant="dark" size={24} />
+            </div>
+
+            <h2 className="font-display text-2xl font-bold tracking-tight text-white">
+              Subscription Renewal Required
+            </h2>
+            <p className="text-sm text-slate-300 mt-2 leading-relaxed">
+              {subscriptionStatus.isSuspended ? (
+                <>
+                  Workspace access for <strong className="text-white">{displayName}</strong> is
+                  currently suspended pending account review.
+                </>
+              ) : (
+                <>
+                  The subscription for <strong className="text-white">{displayName}</strong> expired{' '}
+                  <strong className="text-white">
+                    {Math.abs(subscriptionStatus.daysUntilRenewal ?? 0)} days ago
+                  </strong>{' '}
+                  and has passed the 3-day patient-safe grace period.
+                </>
+              )}
+            </p>
+
+            <div className="mt-5 rounded-xl bg-[#0B0D10] border border-white/10 p-4 space-y-2.5 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-400">Hospital Tenant</span>
+                <span className="font-mono font-semibold text-white">{activeHospital.tenantCode}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-400">Renewal Date</span>
+                <span className="font-mono text-red-300">
+                  {formatDate(activeHospital.renewalDate)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-400">Billing Cycle</span>
+                <span className="capitalize text-white">{activeHospital.billingCycle}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-white/10">
+                <span className="text-slate-300 font-medium">Contracted Amount</span>
+                <span className="font-mono text-lg font-bold text-white tabular-nums">
+                  {formatCurrency(subscriptionStatus.contractedAmount, activeHospital.currency)} /{' '}
+                  {formatBillingCycleUnit(activeHospital.billingCycle)}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center gap-2.5 rounded-lg bg-white/[0.05] border border-white/10 px-3.5 py-2.5 text-xs text-slate-300">
+              <Mail className="w-4 h-4 text-[#E52421] shrink-0" />
+              <span>
+                To reactivate immediately, contact Multiv8X Billing at{' '}
+                <strong className="text-white">
+                  {ehmpState.settings.supportEmail || 'ops@multiv8x.com'}
+                </strong>
+              </span>
+            </div>
+
+            <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmergencyReadOnly(true);
+                  setActivePage('wards');
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#E52421] hover:bg-[#C81D1A] text-sm font-semibold text-white transition-colors"
+              >
+                <BedDouble className="w-4 h-4" />
+                View Active Inpatients (Emergency Read-Only)
+              </button>
+
+              {isStandalonePortal ? (
+                <button
+                  type="button"
+                  onClick={signOutPortalStaff}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-xs font-medium text-slate-200 transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={exitHospital}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-xs font-medium text-slate-200 transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Back to Control Plane
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <ToastContainer />
     </div>

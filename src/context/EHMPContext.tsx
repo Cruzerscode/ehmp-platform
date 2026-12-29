@@ -11,6 +11,7 @@ import {
   fetchControlPlaneStateFromSupabase,
   isSupabaseConfigured,
 } from '../services/opsRepository';
+import { getSupabaseClient } from '../services/supabaseClient';
 import {
   enqueueControlPlaneSync,
   hasPendingControlPlaneSync,
@@ -47,6 +48,10 @@ interface EHMPContextValue {
   sidebarCollapsed: boolean;
   mobileMenuOpen: boolean;
   toasts: ToastMessage[];
+  isSuperAdminAuthenticated: boolean;
+  superAdminEmail: string | null;
+  signInSuperAdmin: (password: string) => Promise<{ ok: boolean; error?: string }>;
+  signOutSuperAdmin: () => Promise<void>;
   navigate: (section: NavSection, hospitalId?: string | null) => void;
   setSelectedHospitalId: (id: string | null) => void;
   setSelectedBrandingHospitalId: (id: string | null) => void;
@@ -113,6 +118,47 @@ interface EHMPContextValue {
 }
 
 const EHMPContext = createContext<EHMPContextValue | null>(null);
+const SUPER_ADMIN_SESSION_KEY = 'multiv8x_super_admin_session_v1';
+
+interface StoredAdminSession {
+  email: string;
+  mode: 'supabase' | 'local';
+  signedInAt: string;
+}
+
+function readStoredAdminSession(): StoredAdminSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(SUPER_ADMIN_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredAdminSession>;
+    if (
+      typeof parsed?.email === 'string' &&
+      parsed.email.trim().length > 0 &&
+      (parsed.mode === 'supabase' || parsed.mode === 'local')
+    ) {
+      return {
+        email: parsed.email.trim(),
+        mode: parsed.mode,
+        signedInAt: typeof parsed.signedInAt === 'string' ? parsed.signedInAt : new Date().toISOString(),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredAdminSession(session: StoredAdminSession | null): void {
+  try {
+    if (!session) {
+      window.sessionStorage.removeItem(SUPER_ADMIN_SESSION_KEY);
+      return;
+    }
+    window.sessionStorage.setItem(SUPER_ADMIN_SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore sessionStorage restrictions in private browser modes
+  }
+}
 
 function makeLogEntry(
   category: ActivityCategory,
@@ -146,6 +192,52 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [adminSession, setAdminSession] = useState<StoredAdminSession | null>(() =>
+    readStoredAdminSession()
+  );
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let active = true;
+
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        const email = data.session?.user?.email;
+        if (email) {
+          setAdminSession({
+            email,
+            mode: 'supabase',
+            signedInAt: new Date().toISOString(),
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore auth check failures when operating with password-only operator gate
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      const email = session?.user?.email;
+      if (email) {
+        setAdminSession({
+          email,
+          mode: 'supabase',
+          signedInAt: new Date().toISOString(),
+        });
+      } else {
+        setAdminSession((prev) => (prev?.mode === 'local' ? prev : null));
+      }
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   const hasHydratedRef = React.useRef(false);
   const skipNextCloudSyncRef = React.useRef(false);
@@ -322,6 +414,54 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const signInSuperAdmin = useCallback(
+    async (passwordInput: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!passwordInput) {
+        return { ok: false, error: 'Password is required.' };
+      }
+
+      const configuredEmail = (
+        (import.meta.env.VITE_SUPER_ADMIN_EMAIL as string | undefined)?.trim() ||
+        'admin@multiv8x.com'
+      ).toLowerCase();
+      const configuredPassword =
+        (import.meta.env.VITE_SUPER_ADMIN_PASSWORD as string | undefined) || 'superadmin';
+
+      if (passwordInput === configuredPassword) {
+        const localSession: StoredAdminSession = {
+          email: configuredEmail,
+          mode: 'local',
+          signedInAt: new Date().toISOString(),
+        };
+        saveStoredAdminSession(localSession);
+        setAdminSession(localSession);
+        notify('success', 'Signed in', 'Welcome back to Multiv8X Control Plane.');
+        return { ok: true };
+      }
+
+      return { ok: false, error: 'Invalid password.' };
+    },
+    [notify]
+  );
+
+  const signOutSuperAdmin = useCallback(async () => {
+    const currentMode = adminSession?.mode;
+    if (currentMode === 'supabase' && isSupabaseConfigured()) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        try {
+          await supabase.auth.signOut();
+        } catch {
+          // Proceed with local session teardown even if offline
+        }
+      }
+    }
+    saveStoredAdminSession(null);
+    setAdminSession(null);
+    setMobileMenuOpen(false);
+    notify('info', 'Signed out', 'Your Control Plane session has been ended.');
+  }, [adminSession?.mode, notify]);
 
   const navigate = useCallback((section: NavSection, hospitalId?: string | null) => {
     setActiveSection(section);
@@ -1033,6 +1173,10 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       sidebarCollapsed,
       mobileMenuOpen,
       toasts,
+      isSuperAdminAuthenticated: Boolean(adminSession),
+      superAdminEmail: adminSession?.email ?? null,
+      signInSuperAdmin,
+      signOutSuperAdmin,
       navigate,
       setSelectedHospitalId,
       setSelectedBrandingHospitalId,
@@ -1073,6 +1217,9 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       sidebarCollapsed,
       mobileMenuOpen,
       toasts,
+      adminSession,
+      signInSuperAdmin,
+      signOutSuperAdmin,
       navigate,
       notify,
       dismissToast,

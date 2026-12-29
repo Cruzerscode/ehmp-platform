@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Download,
   Edit3,
   ExternalLink,
   Eye,
@@ -28,6 +29,10 @@ import {
   isValidEmail,
 } from '../../services/formatters';
 import { buildHospitalPortalUrl, copyHospitalPortalUrl } from '../../services/portalLink';
+import {
+  buildHospitalNodeInstallerFilename,
+  downloadHospitalNodeInstaller,
+} from '../../services/nodeProvisioning';
 import { BillingCycle, HospitalAdministrator, HospitalRecord } from '../../types/ehmp';
 import { BrandingPreview } from '../branding/BrandingPreview';
 import { Button } from '../ui/Button';
@@ -217,6 +222,23 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
                 onClick={() => previewHospitalPortal(hospital.id)}
               >
                 Preview Hospital Portal
+              </Button>
+              <Button
+                variant="secondary"
+                icon={<Download className="w-3.5 h-3.5" />}
+                title={`1. Cloud: Share /hospital/${hospital.tenantCode} · 2. On-Prem/LAN: Run ${buildHospitalNodeInstallerFilename(hospital)} in the Master folder · 3. Admin Login: Select Primary Admin, password "admin"`}
+                onClick={() => {
+                  const filename = downloadHospitalNodeInstaller(hospital, {
+                    existingOpsData: liveOpsData,
+                  });
+                  notify(
+                    'success',
+                    'Hospital Node Installer downloaded',
+                    `Saved ${filename} with pre-seeded offline data for ${hospital.name}.`
+                  );
+                }}
+              >
+                Download Hospital Server Installer (.bat)
               </Button>
               <a
                 href={buildHospitalPortalUrl(hospital)}
@@ -764,18 +786,79 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
       ) : null}
 
       {tab === 'deployment' ? (
-        <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-[#0F172A] font-display">
-                Deployment Environment
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Recorded topology and version metadata only. No live server provisioning or remote execution is performed.
-              </p>
+        <div className="space-y-6">
+          <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div>
+                <h2 className="text-base font-semibold text-[#0F172A] font-display">
+                  Node Provisioning Kit &amp; Deployment Guide
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Deploy {hospital.name} instantly via cloud link or a pre-seeded offline-ready Windows Host PC installer.
+                </p>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Download className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  const filename = downloadHospitalNodeInstaller(hospital, {
+                    existingOpsData: liveOpsData,
+                  });
+                  notify(
+                    'success',
+                    'Hospital Node Installer downloaded',
+                    `Saved ${filename} with pre-seeded offline data for ${hospital.name}.`
+                  );
+                }}
+              >
+                Download Hospital Server Installer (.bat)
+              </Button>
             </div>
-            {deployment ? <StatusIndicator status={deployment.health} /> : null}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+              <div className="p-4 rounded-md border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <p className="text-xs font-semibold text-[#0F172A]">1. Cloud Access</p>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Share the direct{' '}
+                  <span className="font-mono font-medium text-[#0F172A]">
+                    /hospital/{hospital.tenantCode}
+                  </span>{' '}
+                  URL for instant browser access from anywhere.
+                </p>
+              </div>
+              <div className="p-4 rounded-md border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <p className="text-xs font-semibold text-[#0F172A]">2. On-Premise / Hybrid LAN Server</p>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Download{' '}
+                  <span className="font-mono font-medium text-[#0F172A] break-all">
+                    {buildHospitalNodeInstallerFilename(hospital)}
+                  </span>
+                  , place it in the Master Software folder on the hospital&apos;s Host PC, and double-click to install.
+                </p>
+              </div>
+              <div className="p-4 rounded-md border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <p className="text-xs font-semibold text-[#0F172A]">3. Initial Admin Login</p>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Select the Primary Administrator from the dropdown and sign in with password{' '}
+                  <span className="font-mono font-semibold text-[#0F172A]">admin</span>.
+                </p>
+              </div>
+            </div>
           </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-[#0F172A] font-display">
+                  Deployment Environment
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Recorded topology and version metadata for this hospital environment.
+                </p>
+              </div>
+              {deployment ? <StatusIndicator status={deployment.health} /> : null}
+            </div>
 
           {deployment ? (
             <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-4 border-t border-slate-200 text-sm">
@@ -821,6 +904,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
           ) : (
             <p className="text-sm text-slate-500">No deployment record linked.</p>
           )}
+          </div>
         </div>
       ) : null}
 

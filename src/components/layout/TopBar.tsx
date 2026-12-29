@@ -6,6 +6,7 @@ import {
   CheckCheck,
   ChevronRight,
   CreditCard,
+  LogOut,
   Menu,
   Package,
   Search,
@@ -33,6 +34,7 @@ export function TopBar() {
     markAlertRead,
     markAllAlertsRead,
     updatePlatformUser,
+    signOutSuperAdmin,
   } = useEHMP();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -484,10 +486,32 @@ export function TopBar() {
                   <Users className="w-4 h-4 text-slate-400" />
                   Platform Users
                 </button>
+                <div className="my-1 border-t border-slate-100" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    void signOutSuperAdmin();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-[#E52421] hover:bg-red-50 rounded-md text-left"
+                >
+                  <LogOut className="w-4 h-4 text-[#E52421]" />
+                  Sign Out
+                </button>
               </div>
             </div>
           ) : null}
         </div>
+
+        <button
+          type="button"
+          onClick={() => void signOutSuperAdmin()}
+          title="Sign out of Control Plane"
+          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:text-[#E52421] hover:border-red-200 hover:bg-red-50/60 transition-colors whitespace-nowrap shrink-0"
+        >
+          <LogOut className="w-3.5 h-3.5 shrink-0" />
+          <span>Sign Out</span>
+        </button>
       </div>
 
       <ProfileAvatarModal

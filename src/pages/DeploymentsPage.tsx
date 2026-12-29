@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Cloud, Edit3, HardDrive, Network, Search } from 'lucide-react';
+import { Cloud, Download, Edit3, HardDrive, Network, Search } from 'lucide-react';
 import { useEHMP } from '../context/EHMPContext';
+import { useHospitalOps } from '../context/HospitalOpsContext';
 import { formatDate, formatRelativeTime } from '../services/formatters';
+import {
+  buildHospitalNodeInstallerFilename,
+  downloadHospitalNodeInstaller,
+} from '../services/nodeProvisioning';
 import { ConnectionStatus, DeploymentHealth, DeploymentRecord, DeploymentType } from '../types/ehmp';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -11,7 +16,8 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { StatusIndicator } from '../components/ui/StatusIndicator';
 
 export function DeploymentsPage() {
-  const { state, updateDeployment, navigate } = useEHMP();
+  const { state, updateDeployment, navigate, notify } = useEHMP();
+  const { getHospitalOpsData } = useHospitalOps();
   const [typeFilter, setTypeFilter] = useState<'all' | DeploymentType>('all');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<DeploymentRecord | null>(null);
@@ -119,6 +125,35 @@ export function DeploymentsPage() {
         })}
       </div>
 
+      {/* 3-Step Hospital Node Deployment Guide */}
+      <div className="bg-white border border-slate-200 rounded-lg p-5">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-3">
+          Fast Hospital Node Provisioning (Cloud &amp; On-Premise LAN)
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600 leading-relaxed">
+          <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50/70 space-y-1">
+            <p className="font-semibold text-[#0F172A]">1. Cloud Access</p>
+            <p>
+              Share each hospital&apos;s direct{' '}
+              <span className="font-mono text-[#0F172A]">/hospital/&lt;CODE&gt;</span> URL for instant browser access.
+            </p>
+          </div>
+          <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50/70 space-y-1">
+            <p className="font-semibold text-[#0F172A]">2. On-Premise / Hybrid LAN Server</p>
+            <p>
+              Download <span className="font-mono text-[#0F172A]">Setup-Multiv8X-&lt;CODE&gt;.bat</span>, place it in the Master Software folder on the Host PC, and double-click to install.
+            </p>
+          </div>
+          <div className="p-3.5 rounded-md border border-slate-200 bg-slate-50/70 space-y-1">
+            <p className="font-semibold text-[#0F172A]">3. Initial Admin Login</p>
+            <p>
+              Select the Primary Administrator from the dropdown and sign in with password{' '}
+              <span className="font-mono font-semibold text-[#0F172A]">admin</span>.
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* Deployment Inventory Table */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -176,7 +211,7 @@ export function DeploymentsPage() {
                   <th className="py-3 px-3">Health</th>
                   <th className="py-3 px-3 hidden md:table-cell">Connection</th>
                   <th className="py-3 px-3">Last Sync</th>
-                  <th className="py-3 px-5 text-right">Edit</th>
+                  <th className="py-3 px-5 text-right">Installer / Edit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[13.5px]">
@@ -214,15 +249,37 @@ export function DeploymentsPage() {
                       <td className="py-3 px-3 font-mono text-xs text-slate-500 whitespace-nowrap" title={formatDate(dep.lastSyncAt, true)}>
                         {formatRelativeTime(dep.lastSyncAt)}
                       </td>
-                      <td className="py-3 px-5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(dep)}
-                          aria-label={`Edit deployment record ${dep.environmentName}`}
-                          className="p-1.5 rounded text-slate-500 hover:text-[#0B1628] hover:bg-slate-100"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
+                      <td className="py-3 px-5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {hospital ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={<Download className="w-3.5 h-3.5" />}
+                              title={`Download ${buildHospitalNodeInstallerFilename(hospital)} (pre-seeded for offline first boot)`}
+                              onClick={() => {
+                                const filename = downloadHospitalNodeInstaller(hospital, {
+                                  existingOpsData: getHospitalOpsData(hospital.id),
+                                });
+                                notify(
+                                  'success',
+                                  'Hospital Node Installer downloaded',
+                                  `Saved ${filename} with pre-seeded offline data for ${hospital.name}.`
+                                );
+                              }}
+                            >
+                              Download .bat
+                            </Button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => openEdit(dep)}
+                            aria-label={`Edit deployment record ${dep.environmentName}`}
+                            className="p-1.5 rounded text-slate-500 hover:text-[#0B1628] hover:bg-slate-100"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

@@ -133,6 +133,11 @@
     margin: 14mm;
   }
 
+  @page thermal {
+    size: 80mm auto;
+    margin: 2mm;
+  }
+
   body {
     background: #FFFFFF !important;
     color: #14171D !important;
@@ -159,6 +164,17 @@
     border: none !important;
     z-index: 99999 !important;
     overflow: visible !important;
+  }
+
+  .ehmp-printable-doc.ehmp-thermal-doc {
+    page: thermal;
+    width: 80mm !important;
+    max-width: 80mm !important;
+    right: auto !important;
+    bottom: auto !important;
+    padding: 3mm !important;
+    font-family: var(--font-mono) !important;
+    color: #000000 !important;
   }
 
   .no-print {

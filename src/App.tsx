@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
+import { SuperAdminLoginScreen } from './components/layout/SuperAdminLoginScreen';
 import {
   extractPortalTenantCodeFromLocation,
   getEnvDefaultTenantCode,
@@ -112,6 +113,7 @@ function HospitalOpsRouter() {
 }
 
 function WorkspaceSwitch() {
+  const { isSuperAdminAuthenticated } = useEHMP();
   const {
     activeHospital,
     portalTenantCode,
@@ -199,6 +201,10 @@ function WorkspaceSwitch() {
         <HospitalOpsRouter />
       </HospitalWorkspaceShell>
     );
+  }
+
+  if (!isSuperAdminAuthenticated) {
+    return <SuperAdminLoginScreen />;
   }
 
   return (
