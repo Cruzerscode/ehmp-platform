@@ -15,6 +15,9 @@ export interface MinimalHospitalPayload {
   currency: string;
   timezone: string;
   status: HospitalStatus;
+  planId?: string;
+  billingCycle?: HospitalRecord['billingCycle'];
+  customBillingAmount?: number;
   enabledModuleIds: string[];
   bedCapacity: number;
   branding: HospitalBranding;
@@ -64,6 +67,9 @@ export function extractMinimalHospitalPayload(hospital: HospitalRecord): Minimal
     currency: hospital.currency,
     timezone: hospital.timezone,
     status: hospital.status,
+    planId: hospital.planId,
+    billingCycle: hospital.billingCycle,
+    customBillingAmount: hospital.customBillingAmount,
     enabledModuleIds: Array.isArray(hospital.enabledModuleIds) ? hospital.enabledModuleIds : [],
     bedCapacity: Number.isFinite(hospital.bedCapacity) ? hospital.bedCapacity : 0,
     branding: {
@@ -134,8 +140,12 @@ export function hydrateHospitalRecordFromPayload(payload: MinimalHospitalPayload
     website: '',
     status: payload.status || 'active',
     deploymentType: 'cloud',
-    planId: 'plan-enterprise',
-    billingCycle: 'annual',
+    planId: payload.planId || 'plan-enterprise',
+    billingCycle: payload.billingCycle || 'annual',
+    customBillingAmount:
+      typeof payload.customBillingAmount === 'number' && payload.customBillingAmount > 0
+        ? payload.customBillingAmount
+        : undefined,
     subscriptionStatus: payload.status === 'trial' ? 'trial' : 'active',
     registrationDate: todayIso,
     renewalDate: renewalIso,

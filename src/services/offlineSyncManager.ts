@@ -1,7 +1,14 @@
+import { EHMPState } from '../types/ehmp';
 import { TenantOperationalData } from '../types/hospitalOps';
-import { isSupabaseConfigured, syncTenantToSupabase } from './opsRepository';
+import {
+  deleteHospitalFromSupabase,
+  isSupabaseConfigured,
+  syncControlPlaneStateToSupabase,
+  syncTenantToSupabase,
+} from './opsRepository';
 
 export const OFFLINE_SYNC_QUEUE_KEY = 'ehmp_offline_sync_queue_v1';
+export const CONTROL_PLANE_SYNC_QUEUE_KEY = 'ehmp_control_plane_sync_queue_v1';
 
 export type NetworkSyncState = 'online' | 'offline' | 'syncing';
 
@@ -10,6 +17,13 @@ export interface OfflineQueueItem {
   hospitalId: string;
   tenantCode: string;
   payload: TenantOperationalData;
+  queuedAt: string;
+  attempts: number;
+}
+
+interface PendingControlPlaneSync {
+  state: EHMPState;
+  deletedHospitalIds: string[];
   queuedAt: string;
   attempts: number;
 }
@@ -48,13 +62,50 @@ function writeQueue(items: OfflineQueueItem[]): void {
   }
 }
 
+function readControlPlanePending(): PendingControlPlaneSync | null {
+  try {
+    const raw = window.localStorage.getItem(CONTROL_PLANE_SYNC_QUEUE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingControlPlaneSync;
+    if (!parsed || !parsed.state) return null;
+    return {
+      state: parsed.state,
+      deletedHospitalIds: Array.isArray(parsed.deletedHospitalIds) ? parsed.deletedHospitalIds : [],
+      queuedAt: parsed.queuedAt || new Date().toISOString(),
+      attempts: Number(parsed.attempts) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeControlPlanePending(pending: PendingControlPlaneSync | null): void {
+  try {
+    if (!pending) {
+      window.localStorage.removeItem(CONTROL_PLANE_SYNC_QUEUE_KEY);
+    } else {
+      window.localStorage.setItem(CONTROL_PLANE_SYNC_QUEUE_KEY, JSON.stringify(pending));
+    }
+  } catch {
+    // ignore storage quota limits
+  }
+}
+
 function checkOnline(): boolean {
   return typeof navigator !== 'undefined' ? navigator.onLine : true;
 }
 
+export function getPendingHospitalIds(): Set<string> {
+  return new Set(readQueue().map((item) => item.hospitalId));
+}
+
+export function hasPendingControlPlaneSync(): boolean {
+  return Boolean(readControlPlanePending());
+}
+
 export function getSyncSnapshot(): SyncStatusSnapshot {
   const online = checkOnline();
-  const pendingCount = readQueue().length;
+  const pendingCount = readQueue().length + (readControlPlanePending() ? 1 : 0);
   const status: NetworkSyncState = !online ? 'offline' : isSyncing ? 'syncing' : 'online';
   return {
     isOnline: online,
@@ -91,11 +142,6 @@ export function subscribeSyncStatus(listener: SyncListener): () => void {
   };
 }
 
-/**
- * Enqueues or coalesces a tenant snapshot mutation into localStorage
- * (`ehmp_offline_sync_queue_v1`) so zero clinical or billing data is lost offline.
- * Automatically flushes when online and Supabase is configured.
- */
 export function enqueueOfflineMutation(hospitalId: string, payload: TenantOperationalData): void {
   ensureGlobalListeners();
   const queue = readQueue();
@@ -117,41 +163,101 @@ export function enqueueOfflineMutation(hospitalId: string, payload: TenantOperat
   }
 }
 
-/**
- * Flushes all queued offline mutations to Supabase PostgREST.
- * Remains resilient when offline or when Supabase env vars are not yet provisioned.
- */
+export function enqueueControlPlaneSync(state: EHMPState, deletedHospitalId?: string): void {
+  ensureGlobalListeners();
+  const existing = readControlPlanePending();
+  const deletedHospitalIds = Array.from(
+    new Set([
+      ...(existing?.deletedHospitalIds ?? []),
+      ...(deletedHospitalId ? [deletedHospitalId] : []),
+    ])
+  );
+
+  writeControlPlanePending({
+    state,
+    deletedHospitalIds,
+    queuedAt: new Date().toISOString(),
+    attempts: 0,
+  });
+
+  if (checkOnline() && isSupabaseConfigured()) {
+    void flushSyncQueue();
+  } else {
+    emit();
+  }
+}
+
 export async function flushSyncQueue(): Promise<{ synced: number; remaining: number }> {
   ensureGlobalListeners();
   if (isSyncing) {
-    return { synced: 0, remaining: readQueue().length };
+    return {
+      synced: 0,
+      remaining: readQueue().length + (readControlPlanePending() ? 1 : 0),
+    };
   }
+
   const queue = readQueue();
-  if (queue.length === 0) {
+  const controlPending = readControlPlanePending();
+
+  if (queue.length === 0 && !controlPending) {
     if (checkOnline() && !lastSyncedAt) {
       lastSyncedAt = new Date().toISOString();
     }
     emit();
     return { synced: 0, remaining: 0 };
   }
+
   if (!checkOnline()) {
     emit();
-    return { synced: 0, remaining: queue.length };
+    return { synced: 0, remaining: queue.length + (controlPending ? 1 : 0) };
   }
+
   if (!isSupabaseConfigured()) {
-    // Local-only mode: retain queue cleared or mark local checkpoint synced
     writeQueue([]);
+    writeControlPlanePending(null);
     lastSyncedAt = new Date().toISOString();
     emit();
-    return { synced: queue.length, remaining: 0 };
+    return { synced: queue.length + (controlPending ? 1 : 0), remaining: 0 };
   }
 
   isSyncing = true;
   emit();
 
   let syncedCount = 0;
-  const remaining: OfflineQueueItem[] = [];
+  let controlRemaining = 0;
 
+  // 1. Flush Control Plane state & deletions first so foreign keys for hospitals exist
+  if (controlPending) {
+    try {
+      const remainingDeletes: string[] = [];
+      for (const delId of controlPending.deletedHospitalIds) {
+        const deleted = await deleteHospitalFromSupabase(delId);
+        if (!deleted) remainingDeletes.push(delId);
+      }
+
+      const cpResult = await syncControlPlaneStateToSupabase(controlPending.state);
+      if (cpResult.synced && remainingDeletes.length === 0) {
+        writeControlPlanePending(null);
+        syncedCount += 1;
+      } else {
+        writeControlPlanePending({
+          ...controlPending,
+          deletedHospitalIds: remainingDeletes,
+          attempts: controlPending.attempts + 1,
+        });
+        controlRemaining = 1;
+      }
+    } catch {
+      writeControlPlanePending({
+        ...controlPending,
+        attempts: controlPending.attempts + 1,
+      });
+      controlRemaining = 1;
+    }
+  }
+
+  // 2. Flush Hospital Workspace tenant snapshots
+  const remaining: OfflineQueueItem[] = [];
   for (const item of queue) {
     try {
       const result = await syncTenantToSupabase(item.hospitalId, item.payload);
@@ -167,11 +273,13 @@ export async function flushSyncQueue(): Promise<{ synced: number; remaining: num
 
   writeQueue(remaining);
   isSyncing = false;
-  if (syncedCount > 0 || remaining.length === 0) {
+
+  const totalRemaining = remaining.length + controlRemaining;
+  if (syncedCount > 0 || totalRemaining === 0) {
     lastSyncedAt = new Date().toISOString();
   }
   emit();
-  return { synced: syncedCount, remaining: remaining.length };
+  return { synced: syncedCount, remaining: totalRemaining };
 }
 
 export function triggerManualSync(): Promise<{ synced: number; remaining: number }> {

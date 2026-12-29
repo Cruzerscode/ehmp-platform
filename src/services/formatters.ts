@@ -13,6 +13,46 @@ export function formatCurrency(amount: number, currency = 'NGN', compact = false
   }
 }
 
+export function getContractedBillingAmount(
+  hospital: { billingCycle: 'monthly' | 'annual'; customBillingAmount?: number },
+  plan?: { monthlyPrice: number; annualPrice: number } | null
+): number {
+  const custom = hospital.customBillingAmount;
+  if (typeof custom === 'number' && Number.isFinite(custom) && custom > 0) {
+    return Math.round(custom);
+  }
+  if (!plan) return 0;
+  return hospital.billingCycle === 'annual' ? Math.round(plan.annualPrice) : Math.round(plan.monthlyPrice);
+}
+
+export function getHospitalMonthlyEquivalent(
+  hospital: { billingCycle: 'monthly' | 'annual'; customBillingAmount?: number },
+  plan?: { monthlyPrice: number; annualPrice: number } | null
+): number {
+  const contracted = getContractedBillingAmount(hospital, plan);
+  return hospital.billingCycle === 'annual' ? Math.round(contracted / 12) : contracted;
+}
+
+export function getHospitalAnnualEquivalent(
+  hospital: { billingCycle: 'monthly' | 'annual'; customBillingAmount?: number },
+  plan?: { monthlyPrice: number; annualPrice: number } | null
+): number {
+  const contracted = getContractedBillingAmount(hospital, plan);
+  return hospital.billingCycle === 'annual' ? contracted : contracted * 12;
+}
+
+export function hasCustomBillingAmount(hospital: { customBillingAmount?: number }): boolean {
+  return (
+    typeof hospital.customBillingAmount === 'number' &&
+    Number.isFinite(hospital.customBillingAmount) &&
+    hospital.customBillingAmount > 0
+  );
+}
+
+export function formatBillingCycleUnit(cycle: 'monthly' | 'annual'): string {
+  return cycle === 'annual' ? 'year' : 'month';
+}
+
 export function formatDate(isoString: string | null | undefined, includeTime = false): string {
   if (!isoString) return 'Never';
   const date = new Date(isoString);

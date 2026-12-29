@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { Edit3, Plus } from 'lucide-react';
 import { useEHMP } from '../context/EHMPContext';
-import { formatCurrency, formatDate } from '../services/formatters';
+import {
+  formatBillingCycleUnit,
+  formatCurrency,
+  formatDate,
+  getContractedBillingAmount,
+  hasCustomBillingAmount,
+} from '../services/formatters';
 import { SubscriptionPlan } from '../types/ehmp';
 import { Button } from '../components/ui/Button';
 import { FormField, inputClassName } from '../components/ui/FormField';
@@ -220,11 +226,8 @@ export function SubscriptionsPage() {
               ) : (
                 state.hospitals.map((h) => {
                   const plan = state.plans.find((p) => p.id === h.planId);
-                  const amount = plan
-                    ? h.billingCycle === 'annual'
-                      ? plan.annualPrice
-                      : plan.monthlyPrice
-                    : 0;
+                  const amount = getContractedBillingAmount(h, plan);
+                  const isCustom = hasCustomBillingAmount(h);
                   return (
                     <tr
                       key={h.id}
@@ -236,8 +239,15 @@ export function SubscriptionsPage() {
                       <td className="py-3 px-3 capitalize text-slate-600 hidden sm:table-cell">
                         {h.billingCycle}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-[#0F172A] whitespace-nowrap">
-                        {formatCurrency(amount, 'NGN')}
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <span className="font-mono tabular-nums text-[#0F172A] font-medium">
+                          {formatCurrency(amount, 'NGN')} / {formatBillingCycleUnit(h.billingCycle)}
+                        </span>
+                        {isCustom ? (
+                          <span className="block text-[11px] text-[#1D4ED8] font-medium">
+                            Custom negotiated
+                          </span>
+                        ) : null}
                       </td>
                       <td className="py-3 px-3 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
                         {formatDate(h.renewalDate)}

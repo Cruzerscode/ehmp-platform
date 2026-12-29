@@ -7,6 +7,15 @@ import {
 } from '../services/formatters';
 import { EHMP_STORAGE_KEY, loadEHMPState, saveEHMPState } from '../services/storageService';
 import {
+  fetchAllHospitalsFromSupabase,
+  fetchControlPlaneStateFromSupabase,
+  isSupabaseConfigured,
+} from '../services/opsRepository';
+import {
+  enqueueControlPlaneSync,
+  hasPendingControlPlaneSync,
+} from '../services/offlineSyncManager';
+import {
   ActivityCategory,
   ActivityLogEntry,
   DeploymentRecord,
@@ -133,14 +142,98 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
+  const hasHydratedRef = React.useRef(false);
+  const skipNextCloudSyncRef = React.useRef(false);
+  const deletedHospitalIdsRef = React.useRef<string[]>([]);
+
   useEffect(() => {
     saveEHMPState(state);
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      return;
+    }
+    if (skipNextCloudSyncRef.current) {
+      skipNextCloudSyncRef.current = false;
+      return;
+    }
+    if (isSupabaseConfigured()) {
+      const pendingDelete = deletedHospitalIdsRef.current.shift();
+      enqueueControlPlaneSync(state, pendingDelete);
+    }
   }, [state]);
+
+  // Live Supabase hydration for Control Plane (Plans, Hospitals, Licenses, Deployments, Branding, Logs)
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    let cancelled = false;
+
+    const hydrateFromCloud = async () => {
+      if (hasPendingControlPlaneSync()) return;
+      const [remoteState, remoteHospitals] = await Promise.all([
+        fetchControlPlaneStateFromSupabase(),
+        fetchAllHospitalsFromSupabase(),
+      ]);
+      if (cancelled || hasPendingControlPlaneSync()) return;
+      if (!remoteState && (!remoteHospitals || remoteHospitals.length === 0)) return;
+
+      skipNextCloudSyncRef.current = true;
+      setState((prev) => {
+        const base = remoteState ?? prev;
+        let mergedHospitals = Array.isArray(base.hospitals) ? [...base.hospitals] : [];
+        if (remoteHospitals && remoteHospitals.length > 0) {
+          for (const remote of remoteHospitals) {
+            const idx = mergedHospitals.findIndex(
+              (h) =>
+                h.id === remote.id ||
+                h.tenantCode.trim().toUpperCase() === remote.tenantCode.trim().toUpperCase()
+            );
+            if (idx >= 0) {
+              mergedHospitals[idx] = {
+                ...mergedHospitals[idx],
+                ...remote,
+                administrators:
+                  remote.administrators.length > 0
+                    ? remote.administrators
+                    : mergedHospitals[idx].administrators,
+                branding: remote.branding?.displayName
+                  ? remote.branding
+                  : mergedHospitals[idx].branding,
+              };
+            } else {
+              mergedHospitals.unshift(remote);
+            }
+          }
+        }
+        const next: EHMPState = {
+          ...prev,
+          ...base,
+          hospitals: mergedHospitals,
+          settings: {
+            ...prev.settings,
+            ...(base.settings ?? {}),
+          },
+        };
+        saveEHMPState(next);
+        return next;
+      });
+    };
+
+    void hydrateFromCloud();
+    const handleOnline = () => {
+      void hydrateFromCloud();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
 
   // Cross-tab synchronization so newly registered hospitals appear immediately in other tabs
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === null || e.key === EHMP_STORAGE_KEY) {
+        skipNextCloudSyncRef.current = true;
         setState(loadEHMPState());
       }
     };
@@ -155,6 +248,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const hydrateHospitalRecord = useCallback((record: HospitalRecord) => {
+    skipNextCloudSyncRef.current = true;
     setState((prev) => {
       const normCode = record.tenantCode.trim().toUpperCase();
       const idx = prev.hospitals.findIndex(
@@ -163,19 +257,17 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       let nextHospitals: HospitalRecord[];
       if (idx >= 0) {
         const existing = prev.hospitals[idx];
-        // Keep existing richer record unless hydrated record supplies missing admins/branding
         const merged: HospitalRecord = {
           ...existing,
+          ...record,
           administrators:
-            existing.administrators.length > 0 ? existing.administrators : record.administrators,
-          branding: existing.branding?.displayName ? existing.branding : record.branding,
+            record.administrators.length > 0 ? record.administrators : existing.administrators,
+          branding: record.branding?.displayName ? record.branding : existing.branding,
+          customBillingAmount:
+            typeof record.customBillingAmount === 'number' && record.customBillingAmount > 0
+              ? record.customBillingAmount
+              : existing.customBillingAmount,
         };
-        if (
-          merged.administrators === existing.administrators &&
-          merged.branding === existing.branding
-        ) {
-          return prev;
-        }
         nextHospitals = [...prev.hospitals];
         nextHospitals[idx] = merged;
       } else {
@@ -241,6 +333,12 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
         deploymentType: values.deploymentType,
         planId: plan.id,
         billingCycle: values.billingCycle,
+        customBillingAmount:
+          typeof values.customBillingAmount === 'number' &&
+          Number.isFinite(values.customBillingAmount) &&
+          values.customBillingAmount > 0
+            ? Math.round(values.customBillingAmount)
+            : undefined,
         subscriptionStatus: initialStatus === 'active' ? 'active' : 'trial',
         registrationDate: todayIso,
         renewalDate: renewalIso,
@@ -514,6 +612,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
 
   const deleteHospital = useCallback(
     (id: string) => {
+      deletedHospitalIdsRef.current.push(id);
       setState((prev) => {
         const target = prev.hospitals.find((h) => h.id === id);
         if (!target) return prev;

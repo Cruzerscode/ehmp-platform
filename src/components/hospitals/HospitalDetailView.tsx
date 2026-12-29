@@ -14,13 +14,18 @@ import {
 import { useEHMP } from '../../context/EHMPContext';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
 import {
+  formatBillingCycleUnit,
   formatCurrency,
   formatDate,
   formatRelativeTime,
+  getContractedBillingAmount,
+  getHospitalAnnualEquivalent,
+  getHospitalMonthlyEquivalent,
+  hasCustomBillingAmount,
   isValidEmail,
 } from '../../services/formatters';
 import { buildHospitalPortalUrl, copyHospitalPortalUrl } from '../../services/portalLink';
-import { HospitalAdministrator, HospitalRecord } from '../../types/ehmp';
+import { BillingCycle, HospitalAdministrator, HospitalRecord } from '../../types/ehmp';
 import { BrandingPreview } from '../branding/BrandingPreview';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -71,6 +76,21 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
   const [adminEmail, setAdminEmail] = useState('');
   const [adminRole, setAdminRole] = useState<HospitalAdministrator['role']>('IT Lead');
   const [adminError, setAdminError] = useState('');
+
+  // Inline custom negotiated pricing state
+  const [customPriceDraft, setCustomPriceDraft] = useState<string>(
+    hospital.customBillingAmount && hospital.customBillingAmount > 0
+      ? String(hospital.customBillingAmount)
+      : ''
+  );
+
+  React.useEffect(() => {
+    setCustomPriceDraft(
+      hospital.customBillingAmount && hospital.customBillingAmount > 0
+        ? String(hospital.customBillingAmount)
+        : ''
+    );
+  }, [hospital.id, hospital.customBillingAmount]);
 
   const plan = state.plans.find((p) => p.id === hospital.planId);
   const deployment = state.deployments.find((d) => d.hospitalId === hospital.id);
@@ -429,13 +449,15 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
               <div>
                 <dt className="text-xs text-slate-500">Contract value</dt>
                 <dd className="mt-1 font-semibold font-mono tabular-nums text-[#0F172A]">
-                  {plan
-                    ? hospital.billingCycle === 'annual'
-                      ? `${formatCurrency(plan.annualPrice)} / year`
-                      : `${formatCurrency(plan.monthlyPrice)} / month`
-                    : '—'}
+                  {formatCurrency(getContractedBillingAmount(hospital, plan), 'NGN')} /{' '}
+                  {formatBillingCycleUnit(hospital.billingCycle)}
                 </dd>
-                <dd className="text-xs text-slate-500 capitalize">{hospital.billingCycle} billing</dd>
+                <dd className="text-xs text-slate-500 mt-0.5">
+                  {hasCustomBillingAmount(hospital) ? 'Custom negotiated rate' : 'Standard plan rate'} ·{' '}
+                  {hospital.billingCycle === 'annual'
+                    ? `${formatCurrency(getHospitalMonthlyEquivalent(hospital, plan), 'NGN')}/mo eq.`
+                    : `${formatCurrency(getHospitalAnnualEquivalent(hospital, plan), 'NGN')}/yr eq.`}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-slate-500">User limit</dt>
@@ -461,29 +483,146 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
               </div>
             </dl>
 
-            <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center gap-3">
-              <label className="text-xs font-medium text-slate-600" htmlFor="quick-plan-switch">
-                Change plan:
-              </label>
-              <select
-                id="quick-plan-switch"
-                value={hospital.planId}
-                onChange={(e) => {
-                  const newPlan = state.plans.find((p) => p.id === e.target.value);
-                  updateHospital(
-                    hospital.id,
-                    { planId: e.target.value },
-                    `Changed subscription plan to ${newPlan?.name ?? e.target.value}.`
-                  );
-                }}
-                className="px-3 py-1.5 text-sm border border-slate-300 rounded-md bg-white"
-              >
-                {state.plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({formatCurrency(p.monthlyPrice)}/mo)
-                  </option>
-                ))}
-              </select>
+            <div className="pt-4 border-t border-slate-200 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1" htmlFor="quick-plan-switch">
+                    Change plan
+                  </label>
+                  <select
+                    id="quick-plan-switch"
+                    value={hospital.planId}
+                    onChange={(e) => {
+                      const newPlan = state.plans.find((p) => p.id === e.target.value);
+                      updateHospital(
+                        hospital.id,
+                        { planId: e.target.value },
+                        `Changed subscription plan to ${newPlan?.name ?? e.target.value}.`
+                      );
+                    }}
+                    className={inputClassName}
+                  >
+                    {state.plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({formatCurrency(p.monthlyPrice, 'NGN')}/mo)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1" htmlFor="quick-cycle-switch">
+                    Billing cycle
+                  </label>
+                  <select
+                    id="quick-cycle-switch"
+                    value={hospital.billingCycle}
+                    onChange={(e) => {
+                      const nextCycle = e.target.value as BillingCycle;
+                      updateHospital(
+                        hospital.id,
+                        { billingCycle: nextCycle },
+                        `Changed billing cycle to ${nextCycle}.`
+                      );
+                    }}
+                    className={inputClassName}
+                  >
+                    <option value="annual">Annual Billing</option>
+                    <option value="monthly">Monthly Billing</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                  <div className="flex-1">
+                    <label
+                      htmlFor="detail-custom-price"
+                      className="block text-xs font-medium text-slate-700 mb-1"
+                    >
+                      Contracted Subscription Price (₦ / {formatBillingCycleUnit(hospital.billingCycle)})
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-500 pointer-events-none">
+                        ₦
+                      </span>
+                      <input
+                        id="detail-custom-price"
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={customPriceDraft}
+                        onChange={(e) => setCustomPriceDraft(e.target.value)}
+                        placeholder={String(
+                          plan
+                            ? hospital.billingCycle === 'annual'
+                              ? plan.annualPrice
+                              : plan.monthlyPrice
+                            : 0
+                        )}
+                        className={`${inputClassName} pl-8 font-mono tabular-nums`}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        const trimmed = customPriceDraft.trim();
+                        if (!trimmed) {
+                          updateHospital(
+                            hospital.id,
+                            { customBillingAmount: undefined },
+                            'Cleared custom pricing; reverted to standard plan rate.'
+                          );
+                          return;
+                        }
+                        const parsed = Number(trimmed);
+                        if (!Number.isFinite(parsed) || parsed <= 0) {
+                          notify('warning', 'Invalid amount', 'Enter a positive NGN amount or clear the field to use the standard plan rate.');
+                          return;
+                        }
+                        const rounded = Math.round(parsed);
+                        updateHospital(
+                          hospital.id,
+                          { customBillingAmount: rounded },
+                          `Set contracted subscription price to ${formatCurrency(rounded, 'NGN')} / ${formatBillingCycleUnit(hospital.billingCycle)}.`
+                        );
+                      }}
+                    >
+                      Save Price
+                    </Button>
+                    {hasCustomBillingAmount(hospital) ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setCustomPriceDraft('');
+                          updateHospital(
+                            hospital.id,
+                            { customBillingAmount: undefined },
+                            'Reset subscription price to standard plan rate.'
+                          );
+                        }}
+                      >
+                        Use Plan Rate
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Base plan rate:{' '}
+                  <span className="font-mono text-slate-700">
+                    {plan
+                      ? `${formatCurrency(
+                          hospital.billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice,
+                          'NGN'
+                        )} / ${formatBillingCycleUnit(hospital.billingCycle)}`
+                      : '—'}
+                  </span>
+                  . Leaving this field blank automatically falls back to the base plan price.
+                </p>
+              </div>
             </div>
           </div>
 

@@ -21,7 +21,13 @@ import {
   YAxis,
 } from 'recharts';
 import { useEHMP } from '../context/EHMPContext';
-import { daysUntil, formatCurrency, formatDate, formatRelativeTime } from '../services/formatters';
+import {
+  daysUntil,
+  formatCurrency,
+  formatDate,
+  formatRelativeTime,
+  getHospitalMonthlyEquivalent,
+} from '../services/formatters';
 import { Button } from '../components/ui/Button';
 import { HospitalMark } from '../components/ui/HospitalMark';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -55,8 +61,7 @@ export function OverviewPage() {
     const mrr = state.hospitals.reduce((sum, h) => {
       if (h.status === 'suspended' || h.status === 'trial') return sum;
       const plan = state.plans.find((p) => p.id === h.planId);
-      if (!plan) return sum;
-      return sum + (h.billingCycle === 'annual' ? Math.round(plan.annualPrice / 12) : plan.monthlyPrice);
+      return sum + getHospitalMonthlyEquivalent(h, plan);
     }, 0);
 
     return {
@@ -116,8 +121,7 @@ export function OverviewPage() {
       const mrr = registeredByMonth.reduce((sum, h) => {
         if (h.status === 'suspended' || h.status === 'trial') return sum;
         const plan = state.plans.find((p) => p.id === h.planId);
-        if (!plan) return sum;
-        return sum + (h.billingCycle === 'annual' ? Math.round(plan.annualPrice / 12) : plan.monthlyPrice);
+        return sum + getHospitalMonthlyEquivalent(h, plan);
       }, 0);
       return { month, mrr, totalHospitals: registeredByMonth.length };
     });

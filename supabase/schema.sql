@@ -60,31 +60,57 @@ $$;
 -- -----------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS public.hospitals (
-  id                  TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  tenant_code         TEXT NOT NULL UNIQUE,
-  name                TEXT NOT NULL,
-  facility_type       TEXT NOT NULL,
-  country             TEXT NOT NULL,
-  state               TEXT,
-  city                TEXT,
-  address             TEXT,
-  telephone           TEXT,
-  email               TEXT,
-  currency            TEXT NOT NULL DEFAULT 'USD',
-  status              TEXT NOT NULL DEFAULT 'active'
-                      CHECK (status IN ('active', 'provisioning', 'suspended', 'archived')),
-  subscription_plan   TEXT NOT NULL DEFAULT 'enterprise',
-  bed_capacity        INTEGER NOT NULL DEFAULT 0 CHECK (bed_capacity >= 0),
-  occupied_beds_count INTEGER NOT NULL DEFAULT 0 CHECK (occupied_beds_count >= 0),
-  active_users_count  INTEGER NOT NULL DEFAULT 0 CHECK (active_users_count >= 0),
-  enabled_module_ids  TEXT[] NOT NULL DEFAULT '{}',
-  branding            JSONB NOT NULL DEFAULT '{}'::JSONB,
-  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id                    TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
+  tenant_code           TEXT NOT NULL UNIQUE,
+  name                  TEXT NOT NULL,
+  facility_type         TEXT NOT NULL,
+  country               TEXT NOT NULL,
+  state                 TEXT,
+  city                  TEXT,
+  address               TEXT,
+  telephone             TEXT,
+  email                 TEXT,
+  website               TEXT,
+  timezone              TEXT NOT NULL DEFAULT 'Africa/Lagos',
+  currency              TEXT NOT NULL DEFAULT 'NGN',
+  status                TEXT NOT NULL DEFAULT 'active'
+                        CHECK (status IN ('active', 'trial', 'pending', 'provisioning', 'suspended', 'archived')),
+  deployment_type       TEXT NOT NULL DEFAULT 'cloud'
+                        CHECK (deployment_type IN ('cloud', 'hybrid', 'on-premise')),
+  subscription_plan     TEXT NOT NULL DEFAULT 'plan-enterprise',
+  billing_cycle         TEXT NOT NULL DEFAULT 'annual'
+                        CHECK (billing_cycle IN ('monthly', 'annual')),
+  custom_billing_amount NUMERIC(14, 2) CHECK (custom_billing_amount IS NULL OR custom_billing_amount >= 0),
+  subscription_status   TEXT NOT NULL DEFAULT 'active'
+                        CHECK (subscription_status IN ('active', 'trial', 'past_due', 'expiring_soon', 'cancelled')),
+  registration_date     DATE NOT NULL DEFAULT CURRENT_DATE,
+  renewal_date          DATE NOT NULL DEFAULT (CURRENT_DATE + INTERVAL '365 days')::DATE,
+  bed_capacity          INTEGER NOT NULL DEFAULT 0 CHECK (bed_capacity >= 0),
+  occupied_beds_count   INTEGER NOT NULL DEFAULT 0 CHECK (occupied_beds_count >= 0),
+  active_users_count    INTEGER NOT NULL DEFAULT 0 CHECK (active_users_count >= 0),
+  storage_used_gb       NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (storage_used_gb >= 0),
+  enabled_module_ids    TEXT[] NOT NULL DEFAULT '{}',
+  branding              JSONB NOT NULL DEFAULT '{}'::JSONB,
+  administrators        JSONB NOT NULL DEFAULT '[]'::JSONB,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Migration-safe upgrades for existing Supabase deployments
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS website TEXT;
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'Africa/Lagos';
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS deployment_type TEXT NOT NULL DEFAULT 'cloud';
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS billing_cycle TEXT NOT NULL DEFAULT 'annual';
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS custom_billing_amount NUMERIC(14, 2);
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'active';
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS registration_date DATE NOT NULL DEFAULT CURRENT_DATE;
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS renewal_date DATE NOT NULL DEFAULT (CURRENT_DATE + INTERVAL '365 days')::DATE;
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS storage_used_gb NUMERIC(12, 2) NOT NULL DEFAULT 0;
+ALTER TABLE public.hospitals ADD COLUMN IF NOT EXISTS administrators JSONB NOT NULL DEFAULT '[]'::JSONB;
 
 CREATE INDEX IF NOT EXISTS idx_hospitals_tenant_code ON public.hospitals (tenant_code);
 CREATE INDEX IF NOT EXISTS idx_hospitals_status ON public.hospitals (status);
+CREATE INDEX IF NOT EXISTS idx_hospitals_plan ON public.hospitals (subscription_plan);
 
 DROP TRIGGER IF EXISTS trg_hospitals_updated_at ON public.hospitals;
 CREATE TRIGGER trg_hospitals_updated_at
@@ -100,6 +126,7 @@ CREATE TABLE IF NOT EXISTS public.hospital_staff (
   hospital_id    TEXT NOT NULL REFERENCES public.hospitals(id) ON DELETE CASCADE,
   auth_user_id   UUID,
   employee_code  TEXT NOT NULL,
+  password       TEXT,
   full_name      TEXT NOT NULL,
   email          TEXT NOT NULL,
   phone          TEXT,
@@ -116,7 +143,7 @@ CREATE TABLE IF NOT EXISTS public.hospital_staff (
   department     TEXT NOT NULL,
   specialty      TEXT,
   shift          TEXT NOT NULL CHECK (shift IN ('Morning', 'Afternoon', 'Night', 'On-Call')),
-  status         TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'on_leave')),
+  status         TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'on_leave', 'suspended')),
   license_number TEXT,
   joined_date    DATE NOT NULL DEFAULT CURRENT_DATE,
   created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -125,7 +152,11 @@ CREATE TABLE IF NOT EXISTS public.hospital_staff (
   UNIQUE (hospital_id, email)
 );
 
+-- Migration-safe column upgrade for existing Supabase deployments
+ALTER TABLE public.hospital_staff ADD COLUMN IF NOT EXISTS password TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_hospital_staff_hospital_id ON public.hospital_staff (hospital_id);
+CREATE INDEX IF NOT EXISTS idx_hospital_staff_employee_code ON public.hospital_staff (hospital_id, employee_code);
 CREATE INDEX IF NOT EXISTS idx_hospital_staff_role ON public.hospital_staff (hospital_id, role);
 CREATE INDEX IF NOT EXISTS idx_hospital_staff_auth_user ON public.hospital_staff (auth_user_id);
 
@@ -156,7 +187,16 @@ CREATE TABLE IF NOT EXISTS public.patients (
   allergies               TEXT[] NOT NULL DEFAULT '{}',
   chronic_conditions      TEXT[] NOT NULL DEFAULT '{}',
   insurance_provider      TEXT NOT NULL DEFAULT 'Self-Pay'
-                          CHECK (insurance_provider IN ('Self-Pay', 'NHIA', 'Hygeia HMO', 'Reliance HMO')),
+                          CHECK (insurance_provider IN (
+                            'Self-Pay',
+                            'NHIA',
+                            'Hygeia HMO',
+                            'Reliance HMO',
+                            'AXA Mansard Health',
+                            'Leadway Health',
+                            'Avon HMO',
+                            'Total Health Trust'
+                          )),
   insurance_policy_number TEXT,
   admission_status        TEXT NOT NULL DEFAULT 'outpatient'
                           CHECK (admission_status IN ('outpatient', 'admitted', 'discharged')),
@@ -566,6 +606,21 @@ CREATE TRIGGER trg_tenant_ops_snapshots_updated_at
   BEFORE UPDATE ON public.tenant_ops_snapshots
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
+-- -----------------------------------------------------------------------------
+-- 16. Control Plane State Snapshot (Plans, Licenses, Deployments, Branding, Logs)
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.control_plane_state (
+  id         TEXT PRIMARY KEY,
+  payload    JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DROP TRIGGER IF EXISTS trg_control_plane_state_updated_at ON public.control_plane_state;
+CREATE TRIGGER trg_control_plane_state_updated_at
+  BEFORE UPDATE ON public.control_plane_state
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
 -- =============================================================================
 -- ROW-LEVEL SECURITY (RLS) — STRICT MULTI-TENANT ISOLATION
 -- =============================================================================
@@ -585,6 +640,14 @@ BEGIN
 
   DROP POLICY IF EXISTS hospitals_admin_write ON public.hospitals;
   CREATE POLICY hospitals_admin_write ON public.hospitals
+    FOR ALL USING (public.is_platform_super_admin())
+    WITH CHECK (public.is_platform_super_admin());
+
+  -- Control plane state snapshot (platform super-admin access)
+  ALTER TABLE public.control_plane_state ENABLE ROW LEVEL SECURITY;
+
+  DROP POLICY IF EXISTS control_plane_state_admin_all ON public.control_plane_state;
+  CREATE POLICY control_plane_state_admin_all ON public.control_plane_state
     FOR ALL USING (public.is_platform_super_admin())
     WITH CHECK (public.is_platform_super_admin());
 

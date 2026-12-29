@@ -17,7 +17,14 @@ import {
 import { HOSPITAL_TYPES } from '../data/seedData';
 import { useEHMP } from '../context/EHMPContext';
 import { useHospitalOps } from '../context/HospitalOpsContext';
-import { downloadCsv, formatDate } from '../services/formatters';
+import {
+  downloadCsv,
+  formatBillingCycleUnit,
+  formatCurrency,
+  formatDate,
+  getContractedBillingAmount,
+  hasCustomBillingAmount,
+} from '../services/formatters';
 import { buildCleanHospitalPortalUrl, buildHospitalPortalUrl, copyHospitalPortalUrl } from '../services/portalLink';
 import { DeploymentType, HospitalRecord, HospitalStatus } from '../types/ehmp';
 import { Button } from '../components/ui/Button';
@@ -117,20 +124,26 @@ export function HospitalsPage() {
   const handleExport = () => {
     downloadCsv(
       'ehmp-hospitals.csv',
-      ['Tenant Code', 'Hospital Name', 'Type', 'City', 'Country', 'Deployment', 'Plan', 'Status', 'Registered', 'Administrator', 'Admin Email'],
-      filtered.map((h) => [
-        h.tenantCode,
-        h.name,
-        h.type,
-        h.city,
-        h.country,
-        h.deploymentType,
-        state.plans.find((p) => p.id === h.planId)?.name ?? h.planId,
-        h.status,
-        h.registrationDate,
-        h.administrators[0]?.name ?? '',
-        h.administrators[0]?.email ?? '',
-      ])
+      ['Tenant Code', 'Hospital Name', 'Type', 'City', 'Country', 'Deployment', 'Plan', 'Billing Cycle', 'Contracted Price (NGN)', 'Pricing Type', 'Status', 'Registered', 'Administrator', 'Admin Email'],
+      filtered.map((h) => {
+        const plan = state.plans.find((p) => p.id === h.planId);
+        return [
+          h.tenantCode,
+          h.name,
+          h.type,
+          h.city,
+          h.country,
+          h.deploymentType,
+          plan?.name ?? h.planId,
+          h.billingCycle,
+          getContractedBillingAmount(h, plan),
+          hasCustomBillingAmount(h) ? 'Custom' : 'Standard',
+          h.status,
+          h.registrationDate,
+          h.administrators[0]?.name ?? '',
+          h.administrators[0]?.email ?? '',
+        ];
+      })
     );
     notify('success', 'CSV exported', `Exported ${filtered.length} hospital records.`);
   };
@@ -374,7 +387,14 @@ export function HospitalsPage() {
                         {hospital.deploymentType}
                       </td>
                       <td className="py-3 px-3 text-slate-700 hidden md:table-cell whitespace-nowrap">
-                        {plan?.name ?? '—'}
+                        <p className="font-medium text-slate-800">{plan?.name ?? '—'}</p>
+                        <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+                          {formatCurrency(getContractedBillingAmount(hospital, plan), 'NGN')} /{' '}
+                          {formatBillingCycleUnit(hospital.billingCycle)}
+                          {hasCustomBillingAmount(hospital) ? (
+                            <span className="font-sans text-[#1D4ED8] ml-1">· Custom</span>
+                          ) : null}
+                        </p>
                       </td>
                       <td className="py-3 px-3 hidden lg:table-cell">
                         {primaryAdmin ? (

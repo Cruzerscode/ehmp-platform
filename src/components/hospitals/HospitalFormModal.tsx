@@ -2,7 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Upload, X } from 'lucide-react';
 import { CURRENCIES, HOSPITAL_TYPES, TIMEZONES } from '../../data/seedData';
 import { useEHMP } from '../../context/EHMPContext';
-import { formatCurrency, isValidEmail, isValidUrl } from '../../services/formatters';
+import {
+  formatBillingCycleUnit,
+  formatCurrency,
+  isValidEmail,
+  isValidUrl,
+} from '../../services/formatters';
 import {
   BillingCycle,
   DeploymentType,
@@ -39,6 +44,7 @@ const DEFAULT_VALUES: HospitalFormValues = {
   deploymentType: 'cloud',
   planId: 'plan-professional',
   billingCycle: 'annual',
+  customBillingAmount: undefined,
   enabledModuleIds: [],
   initialAdminName: '',
   initialAdminEmail: '',
@@ -77,6 +83,7 @@ export function HospitalFormModal({
         deploymentType: editingHospital.deploymentType,
         planId: editingHospital.planId,
         billingCycle: editingHospital.billingCycle,
+        customBillingAmount: editingHospital.customBillingAmount,
         enabledModuleIds: editingHospital.enabledModuleIds,
         initialAdminName: editingHospital.administrators[0]?.name ?? '',
         initialAdminEmail: editingHospital.administrators[0]?.email ?? '',
@@ -171,6 +178,12 @@ export function HospitalFormModal({
     if (!isValidUrl(values.website)) {
       next.website = 'Enter a valid website URL (e.g. https://hospital.example).';
     }
+    if (
+      values.customBillingAmount !== undefined &&
+      (!Number.isFinite(values.customBillingAmount) || values.customBillingAmount < 0)
+    ) {
+      next.customBillingAmount = 'Enter a valid non-negative NGN amount.';
+    }
     if (values.enabledModuleIds.length === 0) {
       next.enabledModuleIds = 'Select at least one module for this hospital.';
     }
@@ -211,6 +224,12 @@ export function HospitalFormModal({
           deploymentType: values.deploymentType,
           planId: values.planId,
           billingCycle: values.billingCycle,
+          customBillingAmount:
+            typeof values.customBillingAmount === 'number' &&
+            Number.isFinite(values.customBillingAmount) &&
+            values.customBillingAmount > 0
+              ? Math.round(values.customBillingAmount)
+              : undefined,
           enabledModuleIds: values.enabledModuleIds,
           bedCapacity: Number(values.bedCapacity) || 0,
           status: values.status ?? editingHospital.status,
@@ -519,6 +538,92 @@ export function HospitalFormModal({
               </select>
             </FormField>
           </div>
+
+          {(() => {
+            const selectedPlan = state.plans.find((p) => p.id === values.planId);
+            const basePlanAmount = selectedPlan
+              ? values.billingCycle === 'annual'
+                ? selectedPlan.annualPrice
+                : selectedPlan.monthlyPrice
+              : 0;
+            const customVal =
+              typeof values.customBillingAmount === 'number' &&
+              Number.isFinite(values.customBillingAmount) &&
+              values.customBillingAmount > 0
+                ? values.customBillingAmount
+                : null;
+            const effectiveAmount = customVal ?? basePlanAmount;
+            const equivLabel =
+              values.billingCycle === 'annual'
+                ? `${formatCurrency(Math.round(effectiveAmount / 12), 'NGN')} / month`
+                : `${formatCurrency(effectiveAmount * 12, 'NGN')} / year`;
+            const cycleUnit = formatBillingCycleUnit(values.billingCycle);
+
+            return (
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                <div className="md:col-span-6">
+                  <FormField
+                    label={`Contracted Subscription Price (₦ / ${cycleUnit})`}
+                    htmlFor="hosp-custom-price"
+                    error={errors.customBillingAmount}
+                    hint="Leave blank to use the selected plan's standard rate."
+                  >
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-500 pointer-events-none">
+                        ₦
+                      </span>
+                      <input
+                        id="hosp-custom-price"
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={values.customBillingAmount ?? ''}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '') {
+                            setField('customBillingAmount', undefined);
+                          } else {
+                            const num = Number(raw);
+                            setField('customBillingAmount', Number.isFinite(num) ? num : undefined);
+                          }
+                        }}
+                        placeholder={String(basePlanAmount || 0)}
+                        className={`${inputClassName} pl-8 font-mono tabular-nums`}
+                      />
+                    </div>
+                  </FormField>
+                </div>
+                <div className="md:col-span-6 space-y-1.5 text-xs pt-0.5 md:pt-6">
+                  <div className="flex items-center justify-between gap-2 text-slate-600">
+                    <span>Base {selectedPlan?.name ?? 'plan'} price:</span>
+                    <span className="font-mono tabular-nums text-slate-800">
+                      {formatCurrency(basePlanAmount, 'NGN')} / {cycleUnit}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-slate-600">
+                    <span>Effective contracted rate:</span>
+                    <span className="font-mono tabular-nums font-semibold text-[#0F172A]">
+                      {formatCurrency(effectiveAmount, 'NGN')} / {cycleUnit}
+                      {customVal ? ' (Custom)' : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-slate-500">
+                    <span>{values.billingCycle === 'annual' ? 'Monthly equivalent:' : 'Annualized value:'}</span>
+                    <span className="font-mono tabular-nums">{equivLabel}</span>
+                  </div>
+                  {customVal !== null ? (
+                    <button
+                      type="button"
+                      onClick={() => setField('customBillingAmount', undefined)}
+                      className="text-[11px] font-medium text-[#1D4ED8] hover:underline pt-1"
+                    >
+                      Reset to standard plan price
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })()}
         </section>
 
         {/* Section 4: Enabled Modules */}

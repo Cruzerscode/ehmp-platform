@@ -89,6 +89,7 @@ export interface HospitalRecord {
   deploymentType: DeploymentType;
   planId: string;
   billingCycle: BillingCycle;
+  customBillingAmount?: number;
   subscriptionStatus: SubscriptionStatus;
   registrationDate: string; // ISO date
   renewalDate: string; // ISO date
@@ -247,6 +248,7 @@ export interface HospitalFormValues {
   deploymentType: DeploymentType;
   planId: string;
   billingCycle: BillingCycle;
+  customBillingAmount?: number;
   enabledModuleIds: string[];
   initialAdminName: string;
   initialAdminEmail: string;

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Eye, EyeOff, KeyRound, Lock, ShieldCheck, UserCheck } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, Eye, EyeOff, KeyRound, Lock, ShieldCheck, UserCheck } from 'lucide-react';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
 import { getContrastText, isValidHexColor } from '../../services/formatters';
+import { ROLE_LABELS } from '../../services/hospitalOpsStorage';
 import { HospitalRecord } from '../../types/ehmp';
 import { HospitalMark } from '../ui/HospitalMark';
 import { NetworkSyncStatusPill } from '../ui/NetworkSyncStatusPill';
@@ -12,11 +13,22 @@ interface HospitalLoginScreenProps {
 }
 
 export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
-  const { signInPortalStaff } = useHospitalOps();
+  const { signInPortalStaff, activeData } = useHospitalOps();
   const [staffId, setStaffId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+
+  const activeStaffMembers = useMemo(() => {
+    const list = activeData?.staff ?? [];
+    return list
+      .filter((member) => member.status === 'active')
+      .sort((a, b) => {
+        if (a.role === 'hospital_admin' && b.role !== 'hospital_admin') return -1;
+        if (b.role === 'hospital_admin' && a.role !== 'hospital_admin') return 1;
+        return a.employeeCode.localeCompare(b.employeeCode);
+      });
+  }, [activeData?.staff]);
 
   const primary = isValidHexColor(hospital.branding.primaryColor)
     ? hospital.branding.primaryColor
@@ -35,7 +47,7 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
     e.preventDefault();
     const cleanedId = staffId.trim();
     if (!cleanedId) {
-      setError('Enter your assigned Staff ID.');
+      setError('Select your name from the staff list.');
       return;
     }
     if (!password) {
@@ -44,7 +56,7 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
     }
     const res = signInPortalStaff(cleanedId, password);
     if (!res.ok) {
-      setError(res.error ?? 'Unable to sign in. Verify your Staff ID and password.');
+      setError(res.error ?? 'Unable to sign in. Verify your selected account and password.');
       return;
     }
     setError('');
@@ -120,7 +132,7 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                   Staff Sign In
                 </h2>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Enter your assigned credentials to access your role-scoped workspace at{' '}
+                  Select your name and enter your password to access your role-scoped workspace at{' '}
                   <strong className="font-medium text-[#0F172A]">{displayName}</strong>.
                 </p>
               </div>
@@ -144,24 +156,47 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                         htmlFor="portal-staff-id"
                         className="block text-sm font-medium text-slate-700"
                       >
-                        Staff ID
+                        Select Staff Member
                       </label>
                       <div className="relative">
                         <UserCheck className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
+                        <select
                           id="portal-staff-id"
-                          type="text"
                           value={staffId}
                           onChange={(e) => {
                             setStaffId(e.target.value);
                             if (error) setError('');
                           }}
-                          placeholder={`e.g. ${hospital.tenantCode}-ADM-01`}
                           autoComplete="username"
                           autoFocus
-                          className="w-full pl-9 pr-3 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-md placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15"
-                        />
+                          aria-required="true"
+                          className={`w-full appearance-none pl-9 pr-9 py-2.5 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15 ${
+                            staffId ? 'text-[#0F172A] font-medium' : 'text-slate-500'
+                          }`}
+                        >
+                          <option value="">Select your name...</option>
+                          {activeStaffMembers.map((member) => (
+                            <option
+                              key={member.id}
+                              value={member.employeeCode}
+                              className="text-[#0F172A]"
+                            >
+                              {member.name} — {ROLE_LABELS[member.role] ?? member.role}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
+                      {activeStaffMembers.length === 0 ? (
+                        <p className="text-xs text-amber-700">
+                          No active staff accounts are registered for this hospital yet.
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-slate-500">
+                          {activeStaffMembers.length} active staff{' '}
+                          {activeStaffMembers.length === 1 ? 'account' : 'accounts'} available
+                        </p>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">
@@ -214,13 +249,13 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                       }}
                     >
                       <KeyRound className="w-4 h-4 shrink-0" />
-                      <span>Sign in to {displayName}</span>
+                      <span>Sign In to Hospital Workspace</span>
                     </button>
                   </form>
 
                   <div className="pt-5 border-t border-slate-200">
                     <p className="text-xs text-slate-500 leading-relaxed">
-                      Hospital Administrators: Sign in with your assigned Admin Staff ID and default administrator password. Forgot your password? Contact your hospital administrator to issue a reset.
+                      Hospital Administrators: Select your name and sign in with your default administrator password. Forgot your password? Contact your hospital administrator to issue a reset.
                     </p>
                   </div>
                 </>

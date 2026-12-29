@@ -64,7 +64,7 @@ import {
   OpsPersistenceMode,
   persistFullOpsStore,
 } from '../services/opsRepository';
-import { enqueueOfflineMutation } from '../services/offlineSyncManager';
+import { enqueueOfflineMutation, getPendingHospitalIds } from '../services/offlineSyncManager';
 import {
   extractPortalPayloadFromHash,
   hydrateHospitalRecordFromPayload,
@@ -388,41 +388,29 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       setPortalLookupState('idle');
       return;
     }
-    if (portalHospital) {
-      setPortalLookupState('found');
-      return;
-    }
 
     let cancelled = false;
-    setPortalLookupState('checking');
 
-    // 1. Check fresh localStorage state (same browser / cross-tab sync)
-    const fresh = refreshStateFromStorage();
-    if (fresh.hospitals.some((h) => matchesHospitalPortalCode(h, portalTenantCode))) {
-      setPortalLookupState('found');
-      return;
-    }
-
-    // 2. Check self-contained #payload= in URL hash (sandboxed preview new tabs / cross-device links)
-    const hashPayload = extractPortalPayloadFromHash();
-    if (hashPayload && matchesHospitalPortalCode(hashPayload, portalTenantCode)) {
-      const hydrated = hydrateHospitalRecordFromPayload(hashPayload);
-      hydrateHospitalRecord(hydrated);
-      setStore((prev) =>
-        prev[hydrated.id] ? prev : { ...prev, [hydrated.id]: bootstrapTenantData(hydrated) }
+    const resolvePortalTenant = async () => {
+      const localCheck = refreshStateFromStorage();
+      const hasLocalHospital = localCheck.hospitals.some((h) =>
+        matchesHospitalPortalCode(h, portalTenantCode)
       );
-      setPortalLookupState('found');
-      return;
-    }
+      if (!hasLocalHospital) {
+        setPortalLookupState('checking');
+      } else {
+        setPortalLookupState('found');
+      }
 
-    // 3. Clean URL fallback: query Supabase `hospitals` and `tenant_ops_snapshots` when configured
-    if (isSupabaseConfigured()) {
-      void Promise.all([
-        fetchHospitalByCodeFromSupabase(portalTenantCode),
-        fetchTenantByCodeFromSupabase(portalTenantCode),
-      ]).then(([remoteHospital, remoteSnapshot]) => {
+      // 1. Query Supabase `hospitals` by `tenant_code` first when configured (cross-device live source)
+      if (isSupabaseConfigured()) {
+        const [remoteHospital, remoteSnapshot] = await Promise.all([
+          fetchHospitalByCodeFromSupabase(portalTenantCode),
+          fetchTenantByCodeFromSupabase(portalTenantCode),
+        ]);
         if (cancelled) return;
-        if (remoteSnapshot) {
+        const pendingIds = getPendingHospitalIds();
+        if (remoteSnapshot && !pendingIds.has(remoteSnapshot.hospitalId)) {
           setStore((prev) => ({ ...prev, [remoteSnapshot.hospitalId]: remoteSnapshot }));
         }
         if (remoteHospital) {
@@ -435,23 +423,37 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
           setPortalLookupState('found');
           return;
         }
-        const rechecked = refreshStateFromStorage();
-        if (rechecked.hospitals.some((h) => matchesHospitalPortalCode(h, portalTenantCode))) {
-          setPortalLookupState('found');
-        } else {
-          setPortalLookupState('not_found');
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
+      }
 
-    setPortalLookupState('not_found');
+      // 2. Fallback to fresh localStorage state (same browser / offline cache)
+      const fresh = refreshStateFromStorage();
+      if (fresh.hospitals.some((h) => matchesHospitalPortalCode(h, portalTenantCode))) {
+        setPortalLookupState('found');
+        return;
+      }
+
+      // 3. Fallback to self-contained #payload= in URL hash (portable links / sandboxed previews)
+      const hashPayload = extractPortalPayloadFromHash();
+      if (hashPayload && matchesHospitalPortalCode(hashPayload, portalTenantCode)) {
+        const hydrated = hydrateHospitalRecordFromPayload(hashPayload);
+        hydrateHospitalRecord(hydrated);
+        setStore((prev) =>
+          prev[hydrated.id] ? prev : { ...prev, [hydrated.id]: bootstrapTenantData(hydrated) }
+        );
+        setPortalLookupState('found');
+        return;
+      }
+
+      if (!hasLocalHospital) {
+        setPortalLookupState('not_found');
+      }
+    };
+
+    void resolvePortalTenant();
     return () => {
       cancelled = true;
     };
-  }, [portalTenantCode, portalHospital, refreshStateFromStorage, hydrateHospitalRecord]);
+  }, [portalTenantCode, refreshStateFromStorage, hydrateHospitalRecord]);
 
   const portalNotFound = Boolean(portalTenantCode && !portalHospital && portalLookupState === 'not_found');
 
@@ -468,7 +470,7 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
     setActiveHospitalId(portalHospital.id);
     if (isSupabaseConfigured()) {
       void fetchTenantFromSupabase(portalHospital.id).then((remote) => {
-        if (remote) {
+        if (remote && !getPendingHospitalIds().has(portalHospital.id)) {
           setStore((prev) => ({ ...prev, [portalHospital.id]: remote }));
         }
       });
@@ -580,7 +582,7 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       setPreselectedAppointmentId(null);
       if (isSupabaseConfigured()) {
         void fetchTenantFromSupabase(hospitalId).then((remote) => {
-          if (remote) {
+          if (remote && !getPendingHospitalIds().has(hospitalId)) {
             setStore((prev) => ({ ...prev, [hospitalId]: remote }));
           }
         });
