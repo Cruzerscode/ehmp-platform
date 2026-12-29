@@ -18,6 +18,9 @@ export type HospitalNavPage =
   | 'theater'
   | 'wards'
   | 'billing'
+  | 'emergency'
+  | 'patient_profile'
+  | 'catalog'
   | 'staff';
 
 export type HospitalOpsSection = HospitalNavPage;
@@ -39,6 +42,7 @@ export type Genotype = 'AA' | 'AS' | 'AC' | 'SS' | 'SC';
 export type AppointmentStatus =
   | 'scheduled'
   | 'checked_in'
+  | 'queued_for_nurse'
   | 'triage_done'
   | 'in_consultation'
   | 'completed';
@@ -49,7 +53,116 @@ export type LabOrderStatus = 'pending_sample' | 'processing' | 'completed';
 
 export type LabFlag = 'normal' | 'abnormal' | 'critical';
 
-export type PrescriptionStatus = 'pending' | 'dispensed' | 'cancelled';
+export type PrescriptionStatus = 'pending' | 'issued_to_receptionist' | 'dispensed' | 'cancelled';
+
+export type HospitalServiceCategory =
+  | 'Consultation'
+  | 'Nursing & Procedures'
+  | 'Laboratory'
+  | 'Radiology'
+  | 'Emergency'
+  | 'Antenatal & Surgery';
+
+export type HospitalServiceTargetDepartment =
+  | 'nurse'
+  | 'doctor'
+  | 'laboratory'
+  | 'radiology'
+  | 'pharmacy';
+
+export interface HospitalServiceItem {
+  id: string;
+  hospitalId: string;
+  code: string;
+  name: string;
+  category: HospitalServiceCategory;
+  priceNgn: number;
+  targetDepartment: HospitalServiceTargetDepartment;
+  active: boolean;
+}
+
+export interface PosShiftLogEntry {
+  id: string;
+  timestamp: string;
+  cashierName: string;
+  cashierRole: HospitalStaffRole;
+  patientId: string;
+  patientName: string;
+  mrn: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  receiptNumber: string;
+  prescriptionId?: string;
+  rxNumber?: string;
+  amount: number;
+  method: PaymentMethod;
+  itemCount: number;
+  summary: string;
+}
+
+export interface ServiceRequestRecord {
+  id: string;
+  patientId: string;
+  serviceIds: string[];
+  serviceNames: string[];
+  totalNgn: number;
+  status: 'queued_for_nurse' | 'in_progress' | 'completed';
+  requestedAt: string;
+  requestedBy: string;
+  requestedByRole: HospitalStaffRole;
+  invoiceId?: string;
+  appointmentId?: string;
+  notes?: string;
+}
+
+export interface PatientConsumableUsage {
+  id: string;
+  patientId: string;
+  medicationId: string;
+  sku: string;
+  name: string;
+  dosageForm: PharmacyMedication['dosageForm'];
+  unitPrice: number;
+  quantity: number;
+  total: number;
+  usedAt: string;
+  recordedBy: string;
+  recordedByRole: HospitalStaffRole;
+  source: 'patient_profile' | 'nurse_queue' | 'emergency';
+  emergencyCaseId?: string;
+  invoiceId?: string;
+  notes?: string;
+}
+
+export type EmergencyTriageLevel = 'Red' | 'Yellow';
+
+export interface EmergencyConsumableLine {
+  medicationId: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  recordedAt: string;
+  recordedBy: string;
+}
+
+export interface EmergencyCaseRecord {
+  id: string;
+  caseNumber: string;
+  patientId: string;
+  triageLevel: EmergencyTriageLevel;
+  presentingComplaint: string;
+  actionsTaken: string;
+  status: 'active' | 'stabilized' | 'admitted' | 'transferred';
+  loggedAt: string;
+  loggedBy: string;
+  loggedByRole: HospitalStaffRole;
+  consumablesUsed: EmergencyConsumableLine[];
+  totalCostNgn: number;
+  invoiceId?: string;
+  appointmentId?: string;
+}
 
 export type WardName = 'Male Medical' | 'Female Medical' | 'Surgical' | 'Private Suite';
 
@@ -189,7 +302,7 @@ export interface PharmacyMedication {
   name: string;
   genericName: string;
   category: string;
-  dosageForm: 'Tablet' | 'Capsule' | 'Syrup' | 'Injection' | 'Inhaler' | 'IV Fluid';
+  dosageForm: 'Tablet' | 'Capsule' | 'Syrup' | 'Injection' | 'Inhaler' | 'IV Fluid' | 'Consumable';
   strength: string;
   batchNumber: string;
   expiryDate: string; // YYYY-MM-DD
@@ -223,6 +336,16 @@ export interface PrescriptionOrder {
   dispensedAt?: string;
   dispensedBy?: string;
   notes?: string;
+  source?: 'clinical_rx' | 'walk_in_pos';
+  paymentStatus?: 'unpaid' | 'paid';
+  receiptNumber?: string;
+  invoiceId?: string;
+  paidAt?: string;
+  paidBy?: string;
+  paymentMethod?: PaymentMethod;
+  issuedAt?: string;
+  issuedBy?: string;
+  issuedTo?: 'patient' | 'receptionist';
 }
 
 export interface HospitalWardBed {
@@ -305,6 +428,7 @@ export interface HospitalAuditEntry {
     | 'theater'
     | 'billing'
     | 'ward'
+    | 'emergency'
     | 'staff'
     | 'security';
   action: string;
@@ -494,6 +618,12 @@ export interface TenantOperationalData {
   prescriptions: PrescriptionOrder[];
   beds: HospitalWardBed[];
   invoices: BillingInvoice[];
+  services: HospitalServiceItem[];
+  serviceRequests: ServiceRequestRecord[];
+  consumableUsages: PatientConsumableUsage[];
+  emergencyCases: EmergencyCaseRecord[];
+  inventoryVisibleRoles: HospitalStaffRole[];
+  posShiftLogs: PosShiftLogEntry[];
   auditLogs: HospitalAuditEntry[];
   dischargeSummaries: DischargeSummaryRecord[];
   bootstrappedAt: string;

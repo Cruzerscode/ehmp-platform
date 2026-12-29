@@ -97,6 +97,7 @@ interface EHMPContextValue {
     department: string;
   }) => PlatformUser;
   updatePlatformUser: (id: string, updates: Partial<PlatformUser>) => void;
+  removePlatformUser: (id: string) => void;
 
   // Alerts & Settings
   markAlertRead: (id: string) => void;
@@ -350,9 +351,9 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
           displayName: values.name.trim(),
           tagline: values.type,
           logoDataUrl: values.logoDataUrl,
-          primaryColor: '#0B1628',
-          secondaryColor: '#1E3A5F',
-          accentColor: '#1D4ED8',
+          primaryColor: '#0B0D10',
+          secondaryColor: '#14171D',
+          accentColor: '#E52421',
           supportEmail: values.email.trim(),
           loginHeadline: `${values.name.trim()} Staff Portal`,
           loginSubtext: 'Sign in with your hospital account to continue.',
@@ -883,6 +884,8 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
 
   const updatePlatformUser = useCallback(
     (id: string, updates: Partial<PlatformUser>) => {
+      const isAvatarOnly =
+        Object.keys(updates).length === 1 && 'avatarUrl' in updates;
       setState((prev) => {
         const user = prev.users.find((u) => u.id === id);
         if (!user) return prev;
@@ -892,16 +895,57 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
           activityLogs: [
             makeLogEntry(
               'user',
-              'Updated platform user',
+              isAvatarOnly ? 'Updated profile photo' : 'Updated platform user',
               updates.name ?? user.name,
-              `Updated role/status settings for ${user.email}.`,
+              isAvatarOnly
+                ? updates.avatarUrl
+                  ? `Updated profile picture for ${user.name}.`
+                  : `Removed profile picture for ${user.name}.`
+                : `Updated role/status settings for ${user.email}.`,
               updates.status === 'suspended' ? 'warning' : 'info'
             ),
             ...prev.activityLogs,
           ],
         };
       });
-      notify('success', 'User updated', 'Operator account settings saved.');
+      notify(
+        'success',
+        isAvatarOnly ? 'Profile photo updated' : 'User updated',
+        isAvatarOnly
+          ? updates.avatarUrl
+            ? 'New profile picture saved.'
+            : 'Profile picture removed.'
+          : 'Operator account settings saved.'
+      );
+    },
+    [notify]
+  );
+
+  const removePlatformUser = useCallback(
+    (id: string) => {
+      if (id === 'usr-super-admin') {
+        notify('warning', 'Action blocked', 'The primary Super Administrator account cannot be removed.');
+        return;
+      }
+      setState((prev) => {
+        const user = prev.users.find((u) => u.id === id);
+        if (!user) return prev;
+        return {
+          ...prev,
+          users: prev.users.filter((u) => u.id !== id),
+          activityLogs: [
+            makeLogEntry(
+              'user',
+              'Removed platform user',
+              user.name,
+              `Removed operator account ${user.email} (${user.role}).`,
+              'warning'
+            ),
+            ...prev.activityLogs,
+          ],
+        };
+      });
+      notify('info', 'User removed', 'Operator account removed from directory.');
     },
     [notify]
   );
@@ -985,6 +1029,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       updateDeployment,
       addPlatformUser,
       updatePlatformUser,
+      removePlatformUser,
       markAlertRead,
       markAllAlertsRead,
       updateSettings,
@@ -1020,6 +1065,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       updateDeployment,
       addPlatformUser,
       updatePlatformUser,
+      removePlatformUser,
       markAlertRead,
       markAllAlertsRead,
       updateSettings,

@@ -196,7 +196,7 @@ export function HospitalGlobalSearch() {
           }}
           placeholder="Search patient, MRN, phone, invoice, Rx, or lab..."
           aria-label="Global hospital command search"
-          className="w-full pl-9 pr-16 py-1.5 text-xs lg:text-[13px] bg-slate-50 border border-slate-200 rounded-md text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#1D4ED8] transition-colors"
+          className="w-full pl-9 pr-16 py-1.5 text-xs lg:text-[13px] bg-[#F8FAFC] border border-slate-200 rounded-lg text-[#14171D] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#E52421] transition-colors"
         />
         {query ? (
           <button

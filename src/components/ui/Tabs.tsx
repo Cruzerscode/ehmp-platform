@@ -25,15 +25,19 @@ export function Tabs<T extends string>({ items, activeId, onChange }: TabsProps<
               role="tab"
               aria-selected={active}
               onClick={() => onChange(tab.id)}
-              className={`relative py-3 text-sm font-medium whitespace-nowrap shrink-0 transition-colors border-b-2 -mb-px ${
+              className={`relative py-3 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors border-b-2 -mb-px ${
                 active
-                  ? 'border-[#0B1628] text-[#0B1628]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'
+                  ? 'border-[#E52421] text-[#14171D]'
+                  : 'border-transparent text-slate-500 hover:text-[#14171D] hover:border-slate-300'
               }`}
             >
               <span>{tab.label}</span>
               {typeof tab.count === 'number' ? (
-                <span className="ml-1.5 text-xs font-mono tabular-nums text-slate-400">
+                <span
+                  className={`ml-1.5 text-xs font-mono tabular-nums ${
+                    active ? 'text-[#E52421]' : 'text-slate-400'
+                  }`}
+                >
                   {tab.count}
                 </span>
               ) : null}

@@ -20,9 +20,9 @@ interface BrandingPreviewProps {
 }
 
 export function BrandingPreview({ hospitalName, branding, mode }: BrandingPreviewProps) {
-  const primary = isValidHexColor(branding.primaryColor) ? branding.primaryColor : '#0B1628';
-  const secondary = isValidHexColor(branding.secondaryColor) ? branding.secondaryColor : '#1E3A5F';
-  const accent = isValidHexColor(branding.accentColor) ? branding.accentColor : '#1D4ED8';
+  const primary = isValidHexColor(branding.primaryColor) ? branding.primaryColor : '#0B0D10';
+  const secondary = isValidHexColor(branding.secondaryColor) ? branding.secondaryColor : '#14171D';
+  const accent = isValidHexColor(branding.accentColor) ? branding.accentColor : '#E52421';
   const primaryText = getContrastText(primary);
   const accentText = getContrastText(accent);
   const displayName = branding.displayName.trim() || hospitalName;

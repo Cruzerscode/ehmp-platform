@@ -2,12 +2,14 @@ import { HospitalRecord } from '../types/ehmp';
 import {
   BillingInvoice,
   HospitalOpsStoreMap,
+  HospitalServiceItem,
   HospitalStaffMember,
   HospitalStaffRole,
   HospitalWardBed,
   InsuranceProvider,
   InvoiceLineItem,
   LabTestCatalogItem,
+  PharmacyMedication,
   RadiologyCatalogItem,
   TenantOperationalData,
   WardName,
@@ -24,6 +26,112 @@ export const ROLE_LABELS: Record<HospitalStaffRole, string> = {
   lab_scientist: 'Lab Scientist',
   receptionist_cashier: 'Reception / Cashier',
 };
+
+export const DEFAULT_INVENTORY_VISIBLE_ROLES: HospitalStaffRole[] = [
+  'hospital_admin',
+  'receptionist_cashier',
+  'doctor',
+  'nurse',
+  'pharmacist',
+  'lab_scientist',
+];
+
+export function createDefaultHospitalServices(hospitalId: string): HospitalServiceItem[] {
+  const seed: Array<Omit<HospitalServiceItem, 'id' | 'hospitalId' | 'active'>> = [
+    { code: 'CON-GEN', name: 'General Outpatient Consultation', category: 'Consultation', priceNgn: 5000, targetDepartment: 'doctor' },
+    { code: 'CON-SPC', name: 'Specialist Consultant Review', category: 'Consultation', priceNgn: 15000, targetDepartment: 'doctor' },
+    { code: 'EMG-TRI', name: 'Emergency Triage & Stabilization', category: 'Emergency', priceNgn: 10000, targetDepartment: 'nurse' },
+    { code: 'NUR-DRS', name: 'Nursing Wound Dressing / Injection', category: 'Nursing & Procedures', priceNgn: 2500, targetDepartment: 'nurse' },
+    { code: 'NUR-IVC', name: 'IV Cannulation & Fluid Setup', category: 'Nursing & Procedures', priceNgn: 3500, targetDepartment: 'nurse' },
+    { code: 'LAB-MP', name: 'Malaria Parasite (MP) Test', category: 'Laboratory', priceNgn: 2500, targetDepartment: 'laboratory' },
+    { code: 'LAB-FBC', name: 'Full Blood Count (FBC)', category: 'Laboratory', priceNgn: 6500, targetDepartment: 'laboratory' },
+    { code: 'LAB-WID', name: 'Widal / Typhoid Test', category: 'Laboratory', priceNgn: 3000, targetDepartment: 'laboratory' },
+    { code: 'LAB-FBS', name: 'Fasting Blood Sugar (FBS)', category: 'Laboratory', priceNgn: 2000, targetDepartment: 'laboratory' },
+    { code: 'LAB-URA', name: 'Urinalysis', category: 'Laboratory', priceNgn: 2000, targetDepartment: 'laboratory' },
+    { code: 'RAD-USS', name: 'Obstetric / Abdominal Ultrasound', category: 'Radiology', priceNgn: 8000, targetDepartment: 'radiology' },
+    { code: 'RAD-CXR', name: 'Chest X-Ray', category: 'Radiology', priceNgn: 12000, targetDepartment: 'radiology' },
+  ];
+
+  return seed.map((item) => ({
+    ...item,
+    id: `${hospitalId}-svc-${item.code.toLowerCase()}`,
+    hospitalId,
+    active: true,
+  }));
+}
+
+export const NIGERIAN_CONSUMABLES_PRESETS: Array<Omit<PharmacyMedication, 'id'>> = [
+  {
+    sku: 'CON-SYR5',
+    name: 'Syringe 5ml',
+    genericName: 'Disposable Sterile Syringe with Needle',
+    category: 'Medical Consumable',
+    dosageForm: 'Consumable',
+    strength: '5 ml',
+    batchNumber: 'CON-2026A',
+    expiryDate: '2029-12-31',
+    unitPrice: 300,
+    stockQuantity: 200,
+    reorderLevel: 50,
+    supplier: 'Standard Hospital Supplies',
+  },
+  {
+    sku: 'CON-IVCN',
+    name: 'IV Cannula',
+    genericName: 'Intravenous Peripheral Cannula (18G/20G)',
+    category: 'Medical Consumable',
+    dosageForm: 'Consumable',
+    strength: '20G',
+    batchNumber: 'CON-2026B',
+    expiryDate: '2029-10-31',
+    unitPrice: 1200,
+    stockQuantity: 100,
+    reorderLevel: 25,
+    supplier: 'Standard Hospital Supplies',
+  },
+  {
+    sku: 'IVF-NS500',
+    name: 'Normal Saline 500ml',
+    genericName: 'Sodium Chloride 0.9% IV Infusion',
+    category: 'IV Fluids',
+    dosageForm: 'IV Fluid',
+    strength: '500 ml',
+    batchNumber: 'IVF-2026A',
+    expiryDate: '2028-09-30',
+    unitPrice: 1800,
+    stockQuantity: 120,
+    reorderLevel: 30,
+    supplier: 'Standard Hospital Supplies',
+  },
+  {
+    sku: 'CON-GLOV',
+    name: 'Surgical Gloves',
+    genericName: 'Sterile Latex Examination/Surgical Gloves (Pair)',
+    category: 'Medical Consumable',
+    dosageForm: 'Consumable',
+    strength: 'Size 7.5',
+    batchNumber: 'CON-2026C',
+    expiryDate: '2029-06-30',
+    unitPrice: 800,
+    stockQuantity: 250,
+    reorderLevel: 60,
+    supplier: 'Standard Hospital Supplies',
+  },
+  {
+    sku: 'INJ-ADRN',
+    name: 'Adrenaline Injection',
+    genericName: 'Epinephrine 1mg/ml (1:1000)',
+    category: 'Emergency Drug',
+    dosageForm: 'Injection',
+    strength: '1 mg/ml',
+    batchNumber: 'EMG-2026A',
+    expiryDate: '2028-04-30',
+    unitPrice: 2500,
+    stockQuantity: 40,
+    reorderLevel: 10,
+    supplier: 'Standard Hospital Supplies',
+  },
+];
 
 export const NIGERIAN_HMO_PROVIDERS: InsuranceProvider[] = [
   'Self-Pay',
@@ -219,6 +327,16 @@ export function loadHospitalOpsStore(): HospitalOpsStoreMap {
         prescriptions: Array.isArray(entry.prescriptions) ? entry.prescriptions : [],
         beds: Array.isArray(entry.beds) ? entry.beds : [],
         invoices: Array.isArray(entry.invoices) ? entry.invoices : [],
+        services: Array.isArray(entry.services)
+          ? entry.services
+          : createDefaultHospitalServices(entry.hospitalId || id),
+        serviceRequests: Array.isArray(entry.serviceRequests) ? entry.serviceRequests : [],
+        consumableUsages: Array.isArray(entry.consumableUsages) ? entry.consumableUsages : [],
+        emergencyCases: Array.isArray(entry.emergencyCases) ? entry.emergencyCases : [],
+        inventoryVisibleRoles: Array.isArray(entry.inventoryVisibleRoles)
+          ? Array.from(new Set<HospitalStaffRole>(['hospital_admin', ...entry.inventoryVisibleRoles]))
+          : [...DEFAULT_INVENTORY_VISIBLE_ROLES],
+        posShiftLogs: Array.isArray(entry.posShiftLogs) ? entry.posShiftLogs : [],
         auditLogs: Array.isArray(entry.auditLogs) ? entry.auditLogs : [],
         dischargeSummaries: Array.isArray(entry.dischargeSummaries) ? entry.dischargeSummaries : [],
       };
@@ -321,6 +439,12 @@ export function bootstrapTenantData(hospital: HospitalRecord): TenantOperational
     prescriptions: [],
     beds,
     invoices: [],
+    services: createDefaultHospitalServices(hospital.id),
+    serviceRequests: [],
+    consumableUsages: [],
+    emergencyCases: [],
+    inventoryVisibleRoles: [...DEFAULT_INVENTORY_VISIBLE_ROLES],
+    posShiftLogs: [],
     auditLogs: [],
     dischargeSummaries: [],
     bootstrappedAt: new Date().toISOString(),

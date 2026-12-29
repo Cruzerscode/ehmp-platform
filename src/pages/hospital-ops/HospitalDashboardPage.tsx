@@ -12,6 +12,7 @@ import {
   Receipt,
   ScanLine,
   Scissors,
+  Send,
   Siren,
   Stethoscope,
   UserCog,
@@ -34,6 +35,8 @@ export function HospitalDashboardPage() {
     activeStaff,
     setActivePage,
     openClinicalForPatient,
+    openPatientProfile,
+    sendPatientToNurse,
     isPageModuleEnabled,
   } = useHospitalOps();
 
@@ -154,6 +157,13 @@ export function HospitalDashboardPage() {
       description: 'Manage outpatient check-in and triage flow.',
       Icon: CalendarClock,
       allowed: perms.canManageAppointments,
+    },
+    {
+      page: 'emergency',
+      title: 'Emergency Cases',
+      description: 'Log Red/Yellow cases and emergency consumables.',
+      Icon: Siren,
+      allowed: ['hospital_admin', 'doctor', 'nurse', 'receptionist_cashier'].includes(activeRole),
     },
     {
       page: 'clinical',
@@ -469,14 +479,22 @@ export function HospitalDashboardPage() {
                             ) : null}
                           </td>
                           <td className="py-3.5 px-4">
-                            <p className="font-medium text-[#0F172A]">
-                              {patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient'}
-                              {hasAllergy && perms.canViewClinicalNotes ? (
-                                <span className="ml-2 text-[11px] font-medium text-red-700">
-                                  · Allergy flag
-                                </span>
-                              ) : null}
-                            </p>
+                            {patient ? (
+                              <button
+                                type="button"
+                                onClick={() => openPatientProfile(patient.id)}
+                                className="font-medium text-[#0F172A] hover:text-[#1D4ED8] hover:underline text-left"
+                              >
+                                {patient.firstName} {patient.lastName}
+                                {hasAllergy && perms.canViewClinicalNotes ? (
+                                  <span className="ml-2 text-[11px] font-medium text-red-700">
+                                    · Allergy flag
+                                  </span>
+                                ) : null}
+                              </button>
+                            ) : (
+                              <p className="font-medium text-[#0F172A]">Unknown Patient</p>
+                            )}
                             <p className="text-xs text-slate-500 truncate max-w-[240px] mt-0.5">
                               {perms.canViewClinicalNotes ? apt.reasonForVisit : 'Clinical note restricted'}
                             </p>
@@ -493,22 +511,41 @@ export function HospitalDashboardPage() {
                                   ? 'trial'
                                   : 'pending'
                               }
-                              customLabel={apt.status.replace(/_/g, ' ')}
+                              customLabel={apt.status === 'queued_for_nurse' ? 'Queued for Nurse' : apt.status.replace(/_/g, ' ')}
                               compact
                             />
                           </td>
-                          <td className="py-3.5 px-6 text-right whitespace-nowrap">
+                          <td className="py-3.5 px-6 text-right whitespace-nowrap space-x-2.5">
+                            {patient &&
+                            (apt.status === 'scheduled' || apt.status === 'checked_in') &&
+                            activeRole !== 'lab_scientist' ? (
+                              <button
+                                type="button"
+                                onClick={() => sendPatientToNurse(patient.id, apt.reasonForVisit, apt.id)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
+                              >
+                                <Send className="w-3 h-3" />
+                                Send to Nurse
+                              </button>
+                            ) : null}
+                            {patient ? (
+                              <button
+                                type="button"
+                                onClick={() => openPatientProfile(patient.id)}
+                                className="text-xs font-medium text-slate-700 hover:text-[#1D4ED8] hover:underline"
+                              >
+                                Profile
+                              </button>
+                            ) : null}
                             {patient && isPageModuleEnabled('clinical') && perms.canWriteClinical ? (
                               <button
                                 type="button"
                                 onClick={() => openClinicalForPatient(patient.id, apt.id)}
                                 className="text-xs font-medium text-[#1D4ED8] hover:underline"
                               >
-                                Open Chart / Consult
+                                Consult
                               </button>
-                            ) : (
-                              <span className="text-xs text-slate-400">—</span>
-                            )}
+                            ) : null}
                           </td>
                         </tr>
                       );

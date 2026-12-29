@@ -20,17 +20,17 @@ export function ToastContainer() {
           ) : toast.type === 'warning' ? (
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           ) : (
-            <Info className="w-4 h-4 text-[#1D4ED8] shrink-0 mt-0.5" />
+            <Info className="w-4 h-4 text-[#14171D] shrink-0 mt-0.5" />
           );
 
         return (
           <div
             key={toast.id}
-            className="pointer-events-auto flex items-start gap-3 px-4 py-3 bg-white border border-slate-200 rounded-md shadow-lg text-sm"
+            className="pointer-events-auto flex items-start gap-3 px-4 py-3 bg-white border border-slate-200 rounded-xl shadow-lg text-sm"
           >
             {icon}
             <div className="flex-1 min-w-0">
-              <p className="font-medium text-[#0F172A] leading-snug">{toast.title}</p>
+              <p className="font-semibold text-[#14171D] leading-snug">{toast.title}</p>
               {toast.description ? (
                 <p className="mt-0.5 text-xs text-slate-600 leading-relaxed">{toast.description}</p>
               ) : null}

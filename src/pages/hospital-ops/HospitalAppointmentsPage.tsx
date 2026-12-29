@@ -1,5 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, AlertTriangle, CalendarClock, CheckCircle2, Plus, Siren, Stethoscope } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  CalendarClock,
+  CheckCircle2,
+  Package,
+  Plus,
+  Send,
+  Siren,
+  Stethoscope,
+  UserRound,
+} from 'lucide-react';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
 import { evaluateVitalsAlerts, ROLE_PERMISSIONS } from '../../services/clinicalSafety';
 import { HospitalAppointment, HospitalPatient, VisitPriority } from '../../types/hospitalOps';
@@ -19,12 +31,14 @@ export function HospitalAppointmentsPage() {
     bookAppointment,
     updateAppointmentStatus,
     openClinicalForPatient,
+    openPatientProfile,
+    sendPatientToNurse,
     setActivePage,
   } = useHospitalOps();
   const perms = ROLE_PERMISSIONS[activeRole];
 
   const [doctorFilter, setDoctorFilter] = useState('all');
-  const [stageFilter, setStageFilter] = useState<'active' | 'all' | 'completed'>('active');
+  const [stageFilter, setStageFilter] = useState<'active' | 'nurse_queue' | 'all' | 'completed'>('active');
   const [bookOpen, setBookOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [vitalsTarget, setVitalsTarget] = useState<{ patient: HospitalPatient; appointmentId: string } | null>(null);
@@ -46,6 +60,7 @@ export function HospitalAppointmentsPage() {
       .filter((a) => {
         if (doctorFilter !== 'all' && a.doctorId !== doctorFilter) return false;
         if (stageFilter === 'active' && a.status === 'completed') return false;
+        if (stageFilter === 'nurse_queue' && a.status !== 'queued_for_nurse') return false;
         if (stageFilter === 'completed' && a.status !== 'completed') return false;
         return true;
       })
@@ -106,40 +121,69 @@ export function HospitalAppointmentsPage() {
       />
 
       {/* Pipeline Counts */}
-      <div className="bg-white border border-slate-200 rounded-lg grid grid-cols-2 sm:grid-cols-5 overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-lg grid grid-cols-2 sm:grid-cols-6 overflow-hidden">
         {[
           { label: 'Scheduled', status: 'scheduled' as const },
           { label: 'Checked In', status: 'checked_in' as const },
+          { label: 'Queued for Nurse', status: 'queued_for_nurse' as const },
           { label: 'Triage Done', status: 'triage_done' as const },
           { label: 'In Consult', status: 'in_consultation' as const },
           { label: 'Completed', status: 'completed' as const },
-        ].map((stage, idx) => (
-          <div
-            key={stage.status}
-            className={`p-4 ${idx > 0 ? 'sm:border-l border-slate-200' : ''} ${idx % 2 === 1 ? 'border-l border-slate-200 sm:border-l' : ''} ${idx >= 2 ? 'border-t sm:border-t-0 border-slate-200' : ''}`}
-          >
-            <p className="text-xs text-slate-500">{stage.label}</p>
-            <p className="mt-1 text-xl font-semibold font-mono tabular-nums text-[#0F172A]">
-              {activeData.appointments.filter((a) => a.status === stage.status).length}
-            </p>
-          </div>
-        ))}
+        ].map((stage, idx) => {
+          const count = activeData.appointments.filter((a) => a.status === stage.status).length;
+          const isNurse = stage.status === 'queued_for_nurse';
+          return (
+            <button
+              key={stage.status}
+              type="button"
+              onClick={() =>
+                setStageFilter(
+                  stage.status === 'queued_for_nurse'
+                    ? 'nurse_queue'
+                    : stage.status === 'completed'
+                    ? 'completed'
+                    : 'active'
+                )
+              }
+              className={`p-4 text-left transition-colors hover:bg-slate-50 ${
+                idx > 0 ? 'sm:border-l border-slate-200' : ''
+              } ${idx % 2 === 1 ? 'border-l border-slate-200 sm:border-l' : ''} ${
+                idx >= 2 ? 'border-t sm:border-t-0 border-slate-200' : ''
+              } ${isNurse && count > 0 ? 'bg-teal-50/60 hover:bg-teal-50' : ''}`}
+            >
+              <p className={`text-xs ${isNurse && count > 0 ? 'text-teal-800 font-semibold' : 'text-slate-500'}`}>
+                {stage.label}
+              </p>
+              <p className={`mt-1 text-xl font-semibold font-mono tabular-nums ${isNurse && count > 0 ? 'text-teal-900' : 'text-[#0F172A]'}`}>
+                {count}
+              </p>
+            </button>
+          );
+        })}
       </div>
 
       {/* Filters + Queue Board */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md self-start">
-            {(['active', 'all', 'completed'] as const).map((tab) => (
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-md self-start">
+            {([
+              { id: 'active', label: 'Active' },
+              {
+                id: 'nurse_queue',
+                label: `Nurse Triage Queue (${activeData.appointments.filter((a) => a.status === 'queued_for_nurse').length})`,
+              },
+              { id: 'all', label: 'All' },
+              { id: 'completed', label: 'Completed' },
+            ] as const).map((tab) => (
               <button
-                key={tab}
+                key={tab.id}
                 type="button"
-                onClick={() => setStageFilter(tab)}
-                className={`px-3 py-1.5 text-xs font-medium rounded capitalize transition-colors ${
-                  stageFilter === tab ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-600'
+                onClick={() => setStageFilter(tab.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                  stageFilter === tab.id ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-600'
                 }`}
               >
-                {tab}
+                {tab.label}
               </button>
             ))}
           </div>
@@ -202,9 +246,17 @@ export function HospitalAppointmentsPage() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                        <p className="font-semibold text-[#0F172A]">
-                          {patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient'}
-                        </p>
+                        {patient ? (
+                          <button
+                            type="button"
+                            onClick={() => openPatientProfile(patient.id)}
+                            className="font-semibold text-[#0F172A] hover:text-[#1D4ED8] hover:underline text-left"
+                          >
+                            {patient.firstName} {patient.lastName}
+                          </button>
+                        ) : (
+                          <p className="font-semibold text-[#0F172A]">Unknown Patient</p>
+                        )}
                         {apt.priority !== 'normal' ? (
                           <span
                             className={`text-xs font-medium capitalize ${
@@ -238,17 +290,32 @@ export function HospitalAppointmentsPage() {
                           ? 'active'
                           : apt.status === 'in_consultation'
                           ? 'trial'
+                          : apt.status === 'queued_for_nurse'
+                          ? 'pending'
                           : apt.status === 'triage_done'
                           ? 'pending'
                           : 'pending_setup'
                       }
-                      customLabel={apt.status.replace(/_/g, ' ')}
+                      customLabel={apt.status === 'queued_for_nurse' ? 'Queued for Nurse' : apt.status.replace(/_/g, ' ')}
                       compact
                     />
 
                     {apt.status === 'scheduled' && perms.canManageAppointments ? (
                       <Button size="sm" variant="primary" onClick={() => updateAppointmentStatus(apt.id, 'checked_in')}>
                         Check In
+                      </Button>
+                    ) : null}
+
+                    {(apt.status === 'scheduled' || apt.status === 'checked_in') &&
+                    patient &&
+                    activeRole !== 'lab_scientist' ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<Send className="w-3.5 h-3.5" />}
+                        onClick={() => sendPatientToNurse(patient.id, apt.reasonForVisit, apt.id)}
+                      >
+                        Send to Nurse
                       </Button>
                     ) : null}
 
@@ -261,6 +328,49 @@ export function HospitalAppointmentsPage() {
                       >
                         Record Vitals
                       </Button>
+                    ) : null}
+
+                    {apt.status === 'queued_for_nurse' && patient ? (
+                      <>
+                        {perms.canRecordVitals ? (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon={<Activity className="w-3.5 h-3.5" />}
+                            onClick={() => setVitalsTarget({ patient, appointmentId: apt.id })}
+                          >
+                            Record Vitals
+                          </Button>
+                        ) : null}
+                        {activeRole !== 'lab_scientist' ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<Package className="w-3.5 h-3.5" />}
+                            onClick={() => openPatientProfile(patient.id, 'consumables')}
+                          >
+                            Log Consumables
+                          </Button>
+                        ) : null}
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={<UserRound className="w-3.5 h-3.5" />}
+                          onClick={() => openPatientProfile(patient.id)}
+                        >
+                          Open Profile
+                        </Button>
+                        {perms.canRecordVitals ? (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon={<ArrowRight className="w-3.5 h-3.5" />}
+                            onClick={() => updateAppointmentStatus(apt.id, 'triage_done')}
+                          >
+                            Forward to Doctor
+                          </Button>
+                        ) : null}
+                      </>
                     ) : null}
 
                     {apt.status === 'triage_done' && patient && perms.canWriteClinical ? (

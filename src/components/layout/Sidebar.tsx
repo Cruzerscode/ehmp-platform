@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEHMP } from '../../context/EHMPContext';
 import { NavSection } from '../../types/ehmp';
+import { Motiv8XLogo } from '../ui/Motiv8XLogo';
 
 export const NAV_ITEMS: Array<{
   id: NavSection;
@@ -85,24 +86,6 @@ export const NAV_ITEMS: Array<{
   },
 ];
 
-function EHMPLogoMark() {
-  return (
-    <svg
-      width="28"
-      height="28"
-      viewBox="0 0 28 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className="shrink-0"
-      aria-hidden="true"
-    >
-      <rect width="28" height="28" rx="6" fill="#1D4ED8" />
-      <path d="M12.25 7H15.75V12.25H21V15.75H15.75V21H12.25V15.75H7V12.25H12.25V7Z" fill="white" />
-      <rect x="6" y="6" width="16" height="16" rx="3" stroke="white" strokeOpacity="0.28" strokeWidth="1" />
-    </svg>
-  );
-}
-
 export function Sidebar() {
   const {
     activeSection,
@@ -117,30 +100,25 @@ export function Sidebar() {
   const navContent = (isMobile: boolean) => {
     const collapsed = isMobile ? false : sidebarCollapsed;
     return (
-      <div className="flex flex-col h-full bg-[#0B1628] text-slate-300 select-none">
+      <div className="flex flex-col h-full motiv8x-sidebar-surface text-slate-300 select-none">
         {/* Brand Header */}
         <div
-          className={`flex items-center h-16 border-b border-white/10 shrink-0 ${
+          className={`flex items-center h-16 border-b border-white/[0.08] shrink-0 ${
             collapsed ? 'justify-center px-2' : 'justify-between px-4'
           }`}
         >
           <button
             type="button"
             onClick={() => navigate('overview')}
-            className="flex items-center gap-3 text-left focus-visible:outline-white min-w-0"
-            title="EHMP Control Centre"
+            className="flex items-center text-left focus-visible:outline-white min-w-0"
+            title="Motiv8X Technology"
           >
-            <EHMPLogoMark />
-            {!collapsed ? (
-              <span className="min-w-0">
-                <span className="block text-[15px] font-semibold text-white font-display tracking-tight leading-none whitespace-nowrap">
-                  EHMP
-                </span>
-                <span className="block text-[11px] text-slate-400 mt-1 leading-none whitespace-nowrap truncate">
-                  Control Centre
-                </span>
-              </span>
-            ) : null}
+            <Motiv8XLogo
+              variant="dark"
+              size={collapsed ? 22 : 26}
+              showWordmark={!collapsed}
+              subtitle="Health Infrastructure"
+            />
           </button>
 
           {isMobile ? (
@@ -148,7 +126,7 @@ export function Sidebar() {
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
-              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -156,7 +134,10 @@ export function Sidebar() {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 overflow-y-auto sidebar-scroll py-4 px-2.5 space-y-1" aria-label="Main navigation">
+        <nav
+          className="flex-1 overflow-y-auto sidebar-scroll py-4 px-3 space-y-1"
+          aria-label="Main navigation"
+        >
           {NAV_ITEMS.map(({ id, label, Icon }) => {
             const active = activeSection === id;
             const showCount = id === 'hospitals' && !collapsed;
@@ -167,24 +148,28 @@ export function Sidebar() {
                 onClick={() => navigate(id)}
                 title={collapsed ? label : undefined}
                 aria-current={active ? 'page' : undefined}
-                className={`w-full flex items-center rounded-md text-[13.5px] font-medium transition-colors duration-150 ${
-                  collapsed ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2'
+                className={`w-full flex items-center rounded-lg text-[13.5px] font-medium transition-all duration-150 ${
+                  collapsed ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
                 } ${
                   active
-                    ? 'bg-[#1A2D4A] text-white'
+                    ? 'bg-[#E52421] text-white shadow-sm shadow-[#E52421]/30'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Icon
                     className={`w-[18px] h-[18px] shrink-0 ${
-                      active ? 'text-[#60A5FA]' : 'text-slate-400'
+                      active ? 'text-white' : 'text-slate-400'
                     }`}
                   />
                   {!collapsed ? <span className="truncate whitespace-nowrap">{label}</span> : null}
                 </span>
                 {showCount ? (
-                  <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                  <span
+                    className={`text-[11px] font-mono tabular-nums ${
+                      active ? 'text-white/90' : 'text-slate-400'
+                    }`}
+                  >
                     {state.hospitals.length}
                   </span>
                 ) : null}
@@ -194,14 +179,14 @@ export function Sidebar() {
         </nav>
 
         {/* Platform Footer + Collapse Control */}
-        <div className="border-t border-white/10 p-3 space-y-2.5 shrink-0">
+        <div className="border-t border-white/[0.08] p-3 space-y-2.5 shrink-0">
           {!collapsed ? (
-            <div className="px-2.5 py-2 rounded-md bg-white/[0.05] border border-white/10">
-              <p className="text-[11px] font-medium text-white leading-tight">
-                Enterprise Control Plane
+            <div className="px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+              <p className="text-[11.5px] font-semibold text-white leading-tight">
+                Motiv8X Command Plane
               </p>
               <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-                Multi-tenant hospital ERP administration.
+                Enterprise multi-tenant health infrastructure.
               </p>
             </div>
           ) : null}
@@ -211,7 +196,7 @@ export function Sidebar() {
               type="button"
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
               aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className={`w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors ${
+              className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors ${
                 collapsed ? 'justify-center' : ''
               }`}
             >
@@ -234,8 +219,8 @@ export function Sidebar() {
     <>
       {/* Desktop persistent sidebar */}
       <aside
-        className={`hidden lg:block fixed inset-y-0 left-0 z-30 border-r border-[#08101E] transition-[width] duration-200 ${
-          sidebarCollapsed ? 'w-[68px]' : 'w-[248px]'
+        className={`hidden lg:block fixed inset-y-0 left-0 z-30 border-r border-white/[0.08] transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[256px]'
         }`}
       >
         {navContent(false)}
@@ -245,11 +230,11 @@ export function Sidebar() {
       {mobileMenuOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-[#08101E]/60"
+            className="fixed inset-0 bg-[#0B0D10]/70 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-[264px] max-w-[82vw] h-full shadow-2xl">
+          <aside className="relative w-[268px] max-w-[82vw] h-full shadow-2xl border-r border-white/[0.08]">
             {navContent(true)}
           </aside>
         </div>

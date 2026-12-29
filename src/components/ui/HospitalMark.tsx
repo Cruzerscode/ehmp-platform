@@ -11,14 +11,14 @@ interface HospitalMarkProps {
 export function HospitalMark({
   name,
   logoDataUrl,
-  primaryColor = '#0B1628',
+  primaryColor = '#14171D',
   size = 'md',
 }: HospitalMarkProps) {
   const sizes = {
-    sm: 'w-8 h-8 text-[11px] rounded',
-    md: 'w-9 h-9 text-xs rounded-md',
-    lg: 'w-12 h-12 text-sm rounded-md',
-    xl: 'w-16 h-16 text-lg rounded-lg',
+    sm: 'w-8 h-8 text-[11px] rounded-md',
+    md: 'w-9 h-9 text-xs rounded-lg',
+    lg: 'w-12 h-12 text-sm rounded-lg',
+    xl: 'w-16 h-16 text-lg rounded-xl',
   };
 
   if (logoDataUrl) {

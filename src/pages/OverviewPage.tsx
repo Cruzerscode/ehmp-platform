@@ -30,13 +30,13 @@ import {
 } from '../services/formatters';
 import { Button } from '../components/ui/Button';
 import { HospitalMark } from '../components/ui/HospitalMark';
-import { PageHeader } from '../components/ui/PageHeader';
+import { Motiv8XLogo } from '../components/ui/Motiv8XLogo';
 import { StatusIndicator } from '../components/ui/StatusIndicator';
 import { HospitalFormModal } from '../components/hospitals/HospitalFormModal';
 
 const DEPLOY_COLORS = {
-  cloud: '#0B1628',
-  hybrid: '#1D4ED8',
+  cloud: '#0B0D10',
+  hybrid: '#E52421',
   'on-premise': '#64748B',
 };
 
@@ -140,29 +140,52 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        meta="Platform Overview · Live Control Plane"
-        title="Control Centre Dashboard"
-        description="Consolidated view of subscribed hospitals, recurring revenue estimates, deployment distribution, and recent administrative activity."
-        actions={
-          <>
-            <Button variant="secondary" onClick={() => navigate('hospitals')}>
-              View All Hospitals
-            </Button>
-            <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setAddOpen(true)}>
+      {/* Executive Obsidian & Crimson Hero Header */}
+      <section className="relative overflow-hidden rounded-xl motiv8x-obsidian-hero border border-white/[0.08] p-6 sm:p-8 text-white">
+        <div className="absolute inset-0 motiv8x-grid-pattern opacity-70 pointer-events-none" aria-hidden="true" />
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex items-center gap-3 text-xs font-medium text-slate-300">
+              <Motiv8XLogo variant="dark" size={20} />
+              <span>Motiv8X Technology</span>
+              <span className="text-white/30" aria-hidden="true">·</span>
+              <span>Enterprise Health Infrastructure</span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight leading-tight [text-wrap:balance]">
+              Executive Command Center
+            </h1>
+            <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed max-w-xl">
+              Consolidated multi-tenant view of subscribed hospitals, recurring NGN revenue, deployment topologies, and platform activity.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate('hospitals')}
+              className="group inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg bg-white/[0.08] text-white border border-white/[0.14] hover:bg-white/[0.14] transition-colors whitespace-nowrap shrink-0"
+            >
+              <span>View All Hospitals</span>
+              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+            </button>
+            <Button
+              variant="primary"
+              size="lg"
+              icon={<Plus className="w-4 h-4" />}
+              onClick={() => setAddOpen(true)}
+            >
               Add Hospital
             </Button>
-          </>
-        }
-      />
+          </div>
+        </div>
+      </section>
 
       {state.hospitals.length === 0 ? (
-        <section className="bg-white border border-slate-200 rounded-lg p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <p className="text-xs font-medium uppercase tracking-wider text-[#1D4ED8]">
+            <p className="text-xs font-semibold text-[#E52421]">
               Production Workspace Ready
             </p>
-            <h2 className="text-lg font-semibold font-display text-[#0F172A]">
+            <h2 className="text-lg font-bold tracking-tight font-display text-[#14171D]">
               Register your first hospital tenant to go live
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
@@ -181,7 +204,7 @@ export function OverviewPage() {
       ) : null}
 
       {/* 8 Key KPI Strip — single clean grid with subtle hairlines */}
-      <section aria-label="Platform key metrics" className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <section aria-label="Platform key metrics" className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="grid grid-cols-2 lg:grid-cols-4">
           {kpiCards.map((item, idx) => (
             <div
@@ -191,7 +214,7 @@ export function OverviewPage() {
               } ${idx >= 2 ? 'border-t border-slate-200' : ''} ${idx === 2 || idx === 3 ? 'lg:border-t-0' : ''}`}
             >
               <p className="text-xs font-medium text-slate-500">{item.label}</p>
-              <p className="mt-2 text-2xl font-semibold text-[#0F172A] font-display tabular-nums tracking-tight">
+              <p className="mt-2 text-2xl font-bold text-[#14171D] font-display tabular-nums tracking-tight">
                 {item.value}
               </p>
               <p className="mt-1 text-xs text-slate-500 tabular-nums">{item.detail}</p>
@@ -203,10 +226,10 @@ export function OverviewPage() {
       {/* Primary Charts Row */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
         {/* Subscription Revenue Chart */}
-        <section className="xl:col-span-8 bg-white border border-slate-200 rounded-lg p-5 flex flex-col">
+        <section className="xl:col-span-8 bg-white border border-slate-200 rounded-xl p-6 flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
             <div>
-              <h2 className="text-base font-semibold text-[#0F172A] font-display">
+              <h2 className="text-base font-bold tracking-tight text-[#14171D] font-display">
                 Subscription Revenue Trend (MRR)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -214,7 +237,7 @@ export function OverviewPage() {
               </p>
             </div>
             <span className="text-xs font-mono tabular-nums text-slate-600">
-              Current MRR: <strong className="text-[#0F172A]">{formatCurrency(metrics.mrr, 'NGN')}</strong>
+              Current MRR: <strong className="text-[#14171D]">{formatCurrency(metrics.mrr, 'NGN')}</strong>
             </span>
           </div>
           <div className="h-[260px] w-full">
@@ -222,8 +245,8 @@ export function OverviewPage() {
               <AreaChart data={trendData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="mrrGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#1D4ED8" stopOpacity={0.14} />
-                    <stop offset="95%" stopColor="#1D4ED8" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#E52421" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#E52421" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -245,17 +268,17 @@ export function OverviewPage() {
                   contentStyle={{
                     backgroundColor: '#FFFFFF',
                     border: '1px solid #CBD5E1',
-                    borderRadius: '6px',
+                    borderRadius: '8px',
                     fontSize: '12px',
                   }}
                 />
                 <Area
                   type="monotone"
                   dataKey="mrr"
-                  stroke="#0B1628"
-                  strokeWidth={2}
+                  stroke="#E52421"
+                  strokeWidth={2.25}
                   fill="url(#mrrGradient)"
-                  activeDot={{ r: 4, fill: '#1D4ED8', stroke: '#FFFFFF', strokeWidth: 2 }}
+                  activeDot={{ r: 5, fill: '#14171D', stroke: '#FFFFFF', strokeWidth: 2 }}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -263,9 +286,9 @@ export function OverviewPage() {
         </section>
 
         {/* Deployment Distribution */}
-        <section className="xl:col-span-4 bg-white border border-slate-200 rounded-lg p-5 flex flex-col">
+        <section className="xl:col-span-4 bg-white border border-slate-200 rounded-xl p-6 flex flex-col">
           <div className="mb-4">
-            <h2 className="text-base font-semibold text-[#0F172A] font-display">
+            <h2 className="text-base font-bold tracking-tight text-[#14171D] font-display">
               Deployment Distribution
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -326,10 +349,10 @@ export function OverviewPage() {
 
       {/* Registration Trends + Subscription Alerts */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-        <section className="xl:col-span-7 bg-white border border-slate-200 rounded-lg p-5 flex flex-col">
+        <section className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-6 flex flex-col">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="text-base font-semibold text-[#0F172A] font-display">
+              <h2 className="text-base font-bold tracking-tight text-[#14171D] font-display">
                 Hospital Registration Trends
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -339,10 +362,10 @@ export function OverviewPage() {
             <button
               type="button"
               onClick={() => navigate('hospitals')}
-              className="text-xs font-medium text-[#1D4ED8] hover:underline whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+              className="group text-xs font-semibold text-[#E52421] hover:underline whitespace-nowrap shrink-0 inline-flex items-center gap-1"
             >
               Manage hospitals
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
             </button>
           </div>
           <div className="h-[220px] w-full">
@@ -367,26 +390,26 @@ export function OverviewPage() {
                   contentStyle={{
                     backgroundColor: '#FFFFFF',
                     border: '1px solid #CBD5E1',
-                    borderRadius: '6px',
+                    borderRadius: '8px',
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="totalHospitals" fill="#1D4ED8" radius={[3, 3, 0, 0]} maxBarSize={32} />
+                <Bar dataKey="totalHospitals" fill="#14171D" radius={[4, 4, 0, 0]} maxBarSize={32} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </section>
 
         {/* Subscription Alerts */}
-        <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg flex flex-col overflow-hidden">
+        <section className="xl:col-span-5 bg-white border border-slate-200 rounded-xl flex flex-col overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
             <div>
-              <h2 className="text-base font-semibold text-[#0F172A] font-display">
+              <h2 className="text-base font-bold tracking-tight text-[#14171D] font-display">
                 Subscription Alerts
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">Renewals, trials, and past-due accounts</p>
             </div>
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-[#E52421] shrink-0" />
           </div>
           <div className="divide-y divide-slate-100 flex-1">
             {subscriptionAlerts.length === 0 ? (
@@ -416,14 +439,14 @@ export function OverviewPage() {
               })
             )}
           </div>
-          <div className="px-5 py-3 bg-slate-50 border-t border-slate-200">
+          <div className="px-5 py-3 bg-[#F8FAFC] border-t border-slate-200">
             <button
               type="button"
               onClick={() => navigate('subscriptions')}
-              className="text-xs font-medium text-[#1D4ED8] hover:underline inline-flex items-center gap-1"
+              className="group text-xs font-semibold text-[#E52421] hover:underline inline-flex items-center gap-1"
             >
               Open subscription management
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
             </button>
           </div>
         </section>
@@ -431,10 +454,10 @@ export function OverviewPage() {
 
       {/* Bottom Tables Row: Recent Registrations & Recent Activity */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-        <section className="xl:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+        <section className="xl:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
             <div>
-              <h2 className="text-base font-semibold text-[#0F172A] font-display">
+              <h2 className="text-base font-bold tracking-tight text-[#14171D] font-display">
                 Recent Hospital Registrations
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">Latest tenants added to the platform directory</p>
@@ -511,10 +534,10 @@ export function OverviewPage() {
           </div>
         </section>
 
-        <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
+        <section className="xl:col-span-5 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
             <div>
-              <h2 className="text-base font-semibold text-[#0F172A] font-display">
+              <h2 className="text-base font-bold tracking-tight text-[#14171D] font-display">
                 Recent Platform Activity
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">Administrative audit events</p>
@@ -524,7 +547,7 @@ export function OverviewPage() {
           <div className="divide-y divide-slate-100 flex-1">
             {recentActivities.length === 0 ? (
               <div className="px-5 py-10 text-center">
-                <p className="text-sm font-medium text-[#0F172A]">No activity recorded yet</p>
+                <p className="text-sm font-medium text-[#14171D]">No activity recorded yet</p>
                 <p className="mt-1 text-xs text-slate-500">
                   Tenant onboarding, plan edits, and settings updates will appear here.
                 </p>
@@ -533,7 +556,7 @@ export function OverviewPage() {
               recentActivities.map((entry) => (
                 <div key={entry.id} className="px-5 py-3">
                   <div className="flex items-start justify-between gap-2">
-                    <p className="text-[13px] font-medium text-[#0F172A] leading-snug">
+                    <p className="text-[13px] font-medium text-[#14171D] leading-snug">
                       {entry.action}
                     </p>
                     <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap shrink-0">
@@ -547,14 +570,14 @@ export function OverviewPage() {
               ))
             )}
           </div>
-          <div className="px-5 py-3 bg-slate-50 border-t border-slate-200">
+          <div className="px-5 py-3 bg-[#F8FAFC] border-t border-slate-200">
             <button
               type="button"
               onClick={() => navigate('activity')}
-              className="text-xs font-medium text-[#1D4ED8] hover:underline inline-flex items-center gap-1"
+              className="group text-xs font-semibold text-[#E52421] hover:underline inline-flex items-center gap-1"
             >
               View full activity log
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
             </button>
           </div>
         </section>

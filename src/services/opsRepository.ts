@@ -8,9 +8,11 @@ import {
   HospitalType,
   SubscriptionStatus,
 } from '../types/ehmp';
-import { HospitalOpsStoreMap, TenantOperationalData } from '../types/hospitalOps';
+import { HospitalOpsStoreMap, HospitalStaffRole, TenantOperationalData } from '../types/hospitalOps';
 import {
+  DEFAULT_INVENTORY_VISIBLE_ROLES,
   HOSPITAL_OPS_STORAGE_KEY,
+  createDefaultHospitalServices,
   loadHospitalOpsStore,
   saveHospitalOpsStore,
 } from './hospitalOpsStorage';
@@ -42,6 +44,16 @@ function normalizeTenantRecord(data: TenantOperationalData): TenantOperationalDa
     prescriptions: Array.isArray(data.prescriptions) ? data.prescriptions : [],
     beds: Array.isArray(data.beds) ? data.beds : [],
     invoices: Array.isArray(data.invoices) ? data.invoices : [],
+    services: Array.isArray(data.services)
+      ? data.services
+      : createDefaultHospitalServices(data.hospitalId),
+    serviceRequests: Array.isArray(data.serviceRequests) ? data.serviceRequests : [],
+    consumableUsages: Array.isArray(data.consumableUsages) ? data.consumableUsages : [],
+    emergencyCases: Array.isArray(data.emergencyCases) ? data.emergencyCases : [],
+    inventoryVisibleRoles: Array.isArray(data.inventoryVisibleRoles)
+      ? Array.from(new Set<HospitalStaffRole>(['hospital_admin', ...data.inventoryVisibleRoles]))
+      : [...DEFAULT_INVENTORY_VISIBLE_ROLES],
+    posShiftLogs: Array.isArray(data.posShiftLogs) ? data.posShiftLogs : [],
     auditLogs: Array.isArray(data.auditLogs) ? data.auditLogs : [],
     dischargeSummaries: Array.isArray(data.dischargeSummaries) ? data.dischargeSummaries : [],
   };

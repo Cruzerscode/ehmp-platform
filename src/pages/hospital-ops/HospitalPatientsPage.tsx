@@ -5,18 +5,17 @@ import {
   Download,
   Lock,
   Plus,
-  Printer,
   Search,
+  Send,
   Stethoscope,
   Users,
 } from 'lucide-react';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
 import { evaluateVitalsAlerts, ROLE_PERMISSIONS } from '../../services/clinicalSafety';
 import { NIGERIAN_HMO_PROVIDERS } from '../../services/hospitalOpsStorage';
-import { downloadCsv, formatCurrency, formatDate } from '../../services/formatters';
+import { downloadCsv } from '../../services/formatters';
 import {
   BloodGroup,
-  DischargeSummaryRecord,
   Genotype,
   HospitalPatient,
   InsuranceProvider,
@@ -28,9 +27,7 @@ import { HospitalMark } from '../../components/ui/HospitalMark';
 import { Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
-import { Tabs } from '../../components/ui/Tabs';
 import { VitalsModal } from '../../components/hospital-ops/VitalsModal';
-import { DischargeSummaryPrintModal } from '../../components/hospital-ops/PrintableDocumentModal';
 
 const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const GENOTYPES: Genotype[] = ['AA', 'AS', 'AC', 'SS', 'SC'];
@@ -38,30 +35,27 @@ const INSURERS: InsuranceProvider[] = NIGERIAN_HMO_PROVIDERS;
 
 export function HospitalPatientsPage() {
   const {
-    activeHospital,
     activeData,
     activeRole,
     preselectedEhrPatientId,
     clearPreselectedEhrPatient,
     registerPatient,
     openClinicalForPatient,
+    openPatientProfile,
+    sendPatientToNurse,
   } = useHospitalOps();
   const perms = ROLE_PERMISSIONS[activeRole];
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'outpatient' | 'admitted' | 'discharged'>('all');
   const [registerOpen, setRegisterOpen] = useState(false);
-  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
 
   useEffect(() => {
     if (preselectedEhrPatientId) {
-      setSelectedPatientId(preselectedEhrPatientId);
-      setEhrTab('summary');
+      openPatientProfile(preselectedEhrPatientId);
       clearPreselectedEhrPatient();
     }
-  }, [preselectedEhrPatientId, clearPreselectedEhrPatient]);
-  const [ehrTab, setEhrTab] = useState<'summary' | 'vitals' | 'consults' | 'labs' | 'rx' | 'discharges' | 'billing'>('summary');
+  }, [preselectedEhrPatientId, clearPreselectedEhrPatient, openPatientProfile]);
   const [vitalsTarget, setVitalsTarget] = useState<HospitalPatient | null>(null);
-  const [printDischarge, setPrintDischarge] = useState<DischargeSummaryRecord | null>(null);
 
   // Register form state
   const [firstName, setFirstName] = useState('');
@@ -95,11 +89,6 @@ export function HospitalPatientsPage() {
       );
     });
   }, [activeData, search, statusFilter]);
-
-  const selectedPatient = useMemo(
-    () => activeData?.patients.find((p) => p.id === selectedPatientId) ?? null,
-    [activeData, selectedPatientId]
-  );
 
   if (!activeData) return null;
 
@@ -269,10 +258,7 @@ export function HospitalPatientsPage() {
                       <td className="py-3 px-5">
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedPatientId(p.id);
-                            setEhrTab('summary');
-                          }}
+                          onClick={() => openPatientProfile(p.id)}
                           className="flex items-center gap-3 text-left group"
                         >
                           <HospitalMark name={`${p.firstName} ${p.lastName}`} primaryColor="#1E3A5F" size="sm" />
@@ -327,7 +313,17 @@ export function HospitalPatientsPage() {
                           compact
                         />
                       </td>
-                      <td className="py-3 px-5 text-right whitespace-nowrap space-x-2">
+                      <td className="py-3 px-5 text-right whitespace-nowrap space-x-2.5">
+                        {activeRole !== 'lab_scientist' ? (
+                          <button
+                            type="button"
+                            onClick={() => sendPatientToNurse(p.id, 'General Triage / Nursing Review')}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
+                          >
+                            <Send className="w-3 h-3" />
+                            Send to Nurse
+                          </button>
+                        ) : null}
                         {perms.canRecordVitals ? (
                           <button
                             type="button"
@@ -348,18 +344,13 @@ export function HospitalPatientsPage() {
                             Consult
                           </button>
                         ) : null}
-                        {!perms.canRecordVitals && !perms.canWriteClinical ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedPatientId(p.id);
-                              setEhrTab('summary');
-                            }}
-                            className="text-xs font-medium text-[#1D4ED8] hover:underline"
-                          >
-                            View Summary
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => openPatientProfile(p.id)}
+                          className="text-xs font-medium text-[#1D4ED8] hover:underline"
+                        >
+                          View Profile
+                        </button>
                       </td>
                     </tr>
                   );
@@ -471,299 +462,11 @@ export function HospitalPatientsPage() {
         </form>
       </Modal>
 
-      {/* Patient EHR Modal */}
-      {selectedPatient ? (
-        <Modal
-          open={Boolean(selectedPatient)}
-          onClose={() => setSelectedPatientId(null)}
-          size="xl"
-          title={`${selectedPatient.firstName} ${selectedPatient.lastName}`}
-          description={`${selectedPatient.mrn} · ${selectedPatient.gender} · DOB ${formatDate(selectedPatient.dateOfBirth)} · ${selectedPatient.insuranceProvider}`}
-          footer={
-            <>
-              {perms.canRecordVitals ? (
-                <Button variant="secondary" onClick={() => setVitalsTarget(selectedPatient)}>
-                  Record Vitals
-                </Button>
-              ) : null}
-              {perms.canWriteClinical ? (
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    const id = selectedPatient.id;
-                    setSelectedPatientId(null);
-                    openClinicalForPatient(id);
-                  }}
-                >
-                  Open Consultation Desk
-                </Button>
-              ) : (
-                <Button variant="secondary" onClick={() => setSelectedPatientId(null)}>
-                  Close
-                </Button>
-              )}
-            </>
-          }
-        >
-          <div className="space-y-5">
-            {selectedPatient.allergies.length > 0 ? (
-              <div className="px-4 py-2.5 bg-red-50 border border-red-200 rounded-md text-xs text-red-900">
-                <strong className="font-semibold">Allergy Alert:</strong> {selectedPatient.allergies.join(', ')}
-              </div>
-            ) : null}
-
-            <Tabs
-              activeId={ehrTab}
-              onChange={setEhrTab}
-              items={[
-                { id: 'summary', label: 'Summary' },
-                { id: 'vitals', label: 'Vitals', count: selectedPatient.vitalsHistory.length },
-                { id: 'consults', label: 'Consultations', count: activeData.consultations.filter((c) => c.patientId === selectedPatient.id).length },
-                { id: 'labs', label: 'Lab Reports', count: activeData.labOrders.filter((l) => l.patientId === selectedPatient.id).length },
-                { id: 'rx', label: 'Prescriptions', count: activeData.prescriptions.filter((r) => r.patientId === selectedPatient.id).length },
-                { id: 'discharges', label: 'Discharges', count: (activeData.dischargeSummaries ?? []).filter((d) => d.patientId === selectedPatient.id).length },
-                { id: 'billing', label: 'Invoices', count: activeData.invoices.filter((i) => i.patientId === selectedPatient.id).length },
-              ]}
-            />
-
-            {ehrTab === 'summary' ? (
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                <div>
-                  <dt className="text-xs text-slate-500">Contact</dt>
-                  <dd className="mt-0.5 font-mono text-xs text-[#0F172A]">{selectedPatient.phone}</dd>
-                  <dd className="text-xs text-slate-600">{selectedPatient.email || '—'}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Address</dt>
-                  <dd className="mt-0.5 text-[#0F172A]">{selectedPatient.address}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Blood Group &amp; Genotype</dt>
-                  <dd className="mt-0.5 font-mono text-[#0F172A]">{selectedPatient.bloodGroup} · {selectedPatient.genotype}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Chronic Conditions</dt>
-                  <dd className="mt-0.5 text-[#0F172A]">
-                    {selectedPatient.chronicConditions.length > 0 ? selectedPatient.chronicConditions.join(', ') : 'None recorded'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Next of Kin</dt>
-                  <dd className="mt-0.5 text-[#0F172A]">{selectedPatient.nextOfKinName} · {selectedPatient.nextOfKinPhone}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Coverage</dt>
-                  <dd className="mt-0.5 text-[#0F172A]">
-                    {selectedPatient.insuranceProvider}
-                    {selectedPatient.insurancePolicyNumber ? ` (${selectedPatient.insurancePolicyNumber})` : ''}
-                  </dd>
-                </div>
-              </dl>
-            ) : null}
-
-            {ehrTab === 'vitals' ? (
-              <div className="divide-y divide-slate-100">
-                {selectedPatient.vitalsHistory.length === 0 ? (
-                  <p className="py-6 text-sm text-slate-500 text-center">No vitals recorded yet.</p>
-                ) : (
-                  selectedPatient.vitalsHistory.map((v) => {
-                    const rowAlerts = evaluateVitalsAlerts(v);
-                    return (
-                      <div key={v.id} className="py-3 text-sm space-y-1.5">
-                        <div className="flex items-center justify-between text-xs text-slate-500">
-                          <span>Recorded by {v.recordedBy}</span>
-                          <span className="font-mono">{formatDate(v.recordedAt, true)}</span>
-                        </div>
-                        <p className="font-mono text-xs text-[#0F172A]">
-                          BP {v.bloodPressure} mmHg · Temp {v.temperatureC}°C · Pulse {v.pulseBpm} bpm · SpO2 {v.spo2Percent}% · RR {v.respiratoryRate}/min · Wt {v.weightKg}kg
-                        </p>
-                        {rowAlerts.length > 0 ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            {rowAlerts.map((alert) => (
-                              <span
-                                key={alert.metric}
-                                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded border ${
-                                  alert.severity === 'critical'
-                                    ? 'bg-red-50 border-red-200 text-red-800'
-                                    : 'bg-amber-50 border-amber-200 text-amber-800'
-                                }`}
-                              >
-                                <AlertTriangle className="w-3 h-3" />
-                                {alert.label}: {alert.value}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null}
-                        {v.notes ? <p className="text-xs text-slate-600">{v.notes}</p> : null}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            ) : null}
-
-            {ehrTab === 'consults' ? (
-              !perms.canViewClinicalNotes ? (
-                <div className="py-10 px-6 text-center bg-slate-50 border border-slate-200 rounded-md">
-                  <Lock className="w-5 h-5 text-slate-400 mx-auto mb-2" />
-                  <p className="text-sm font-semibold text-[#0F172A]">
-                    Restricted to Clinical Staff
-                  </p>
-                  <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                    Physician SOAP notes and diagnosis records are masked for confidentiality under your current role permission scope.
-                  </p>
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {activeData.consultations.filter((c) => c.patientId === selectedPatient.id).length === 0 ? (
-                    <p className="py-6 text-sm text-slate-500 text-center">No consultations recorded yet.</p>
-                  ) : (
-                    activeData.consultations
-                      .filter((c) => c.patientId === selectedPatient.id)
-                      .map((c) => (
-                        <div key={c.id} className="py-3.5 space-y-1.5 text-xs">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-sm text-[#0F172A]">
-                              {c.diagnosisCode} — {c.diagnosisName}
-                            </span>
-                            <span className="font-mono text-slate-500">{formatDate(c.createdAt, true)}</span>
-                          </div>
-                          <p className="text-slate-600"><strong>S:</strong> {c.subjective}</p>
-                          <p className="text-slate-600"><strong>O:</strong> {c.objective}</p>
-                          <p className="text-slate-600"><strong>A:</strong> {c.assessment}</p>
-                          <p className="text-slate-600"><strong>P:</strong> {c.plan}</p>
-                          <p className="text-slate-400">Clinician: {c.doctorName}</p>
-                        </div>
-                      ))
-                  )}
-                </div>
-              )
-            ) : null}
-
-            {ehrTab === 'labs' ? (
-              <div className="divide-y divide-slate-100">
-                {activeData.labOrders.filter((l) => l.patientId === selectedPatient.id).length === 0 ? (
-                  <p className="py-6 text-sm text-slate-500 text-center">No lab orders for this patient.</p>
-                ) : (
-                  activeData.labOrders
-                    .filter((l) => l.patientId === selectedPatient.id)
-                    .map((l) => (
-                      <div key={l.id} className="py-3 flex items-center justify-between gap-4 text-xs">
-                        <div>
-                          <p className="font-medium text-sm text-[#0F172A]">{l.testName}</p>
-                          <p className="text-slate-500 font-mono">
-                            {l.orderNumber} · {formatDate(l.orderedAt)}
-                          </p>
-                          {l.resultValue ? (
-                            <p className="mt-1 font-mono text-[#0F172A]">
-                              Result: <strong>{l.resultValue} {l.unit}</strong> ({l.flag}) · Ref: {l.referenceRange}
-                            </p>
-                          ) : null}
-                        </div>
-                        <StatusIndicator status={l.status === 'completed' ? 'active' : 'pending'} customLabel={l.status.replace(/_/g, ' ')} compact />
-                      </div>
-                    ))
-                )}
-              </div>
-            ) : null}
-
-            {ehrTab === 'rx' ? (
-              <div className="divide-y divide-slate-100">
-                {activeData.prescriptions.filter((r) => r.patientId === selectedPatient.id).length === 0 ? (
-                  <p className="py-6 text-sm text-slate-500 text-center">No prescriptions issued yet.</p>
-                ) : (
-                  activeData.prescriptions
-                    .filter((r) => r.patientId === selectedPatient.id)
-                    .map((r) => (
-                      <div key={r.id} className="py-3 space-y-1 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono font-semibold text-[#0F172A]">{r.rxNumber}</span>
-                          <StatusIndicator status={r.status === 'dispensed' ? 'active' : 'pending'} customLabel={r.status} compact />
-                        </div>
-                        <p className="text-slate-600">
-                          {r.items.map((i) => `${i.medicationName} (${i.dosage}, ${i.frequency})`).join(' · ')}
-                        </p>
-                      </div>
-                    ))
-                )}
-              </div>
-            ) : null}
-
-            {ehrTab === 'discharges' ? (
-              <div className="divide-y divide-slate-100">
-                {(activeData.dischargeSummaries ?? []).filter((d) => d.patientId === selectedPatient.id).length === 0 ? (
-                  <p className="py-6 text-sm text-slate-500 text-center">No discharge summaries issued yet.</p>
-                ) : (
-                  (activeData.dischargeSummaries ?? [])
-                    .filter((d) => d.patientId === selectedPatient.id)
-                    .map((d) => (
-                      <div key={d.id} className="py-3 flex items-start justify-between gap-4 text-xs">
-                        <div className="space-y-0.5">
-                          <p className="font-mono font-semibold text-[#0F172A]">
-                            {d.summaryNumber} · {d.ward} ({d.bedCode})
-                          </p>
-                          <p className="text-slate-700">
-                            {perms.canViewClinicalNotes ? d.dischargeDiagnosis : 'Restricted to Clinical Staff'}
-                          </p>
-                          <p className="text-slate-500 font-mono">
-                            Discharged {formatDate(d.dischargedAt)} · Follow-up {d.followUpDate || 'TBD'}
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={<Printer className="w-3.5 h-3.5" />}
-                          onClick={() => setPrintDischarge(d)}
-                        >
-                          Print
-                        </Button>
-                      </div>
-                    ))
-                )}
-              </div>
-            ) : null}
-
-            {ehrTab === 'billing' ? (
-              <div className="divide-y divide-slate-100">
-                {activeData.invoices.filter((i) => i.patientId === selectedPatient.id).length === 0 ? (
-                  <p className="py-6 text-sm text-slate-500 text-center">No invoices generated yet.</p>
-                ) : (
-                  activeData.invoices
-                    .filter((i) => i.patientId === selectedPatient.id)
-                    .map((inv) => (
-                      <div key={inv.id} className="py-3 flex items-center justify-between text-xs">
-                        <div>
-                          <p className="font-mono font-semibold text-[#0F172A]">{inv.invoiceNumber}</p>
-                          <p className="text-slate-500">{inv.items.length} line items · Total {formatCurrency(inv.subtotal, activeData.currency)}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-mono text-[#0F172A]">Balance: {formatCurrency(inv.balanceDue, activeData.currency)}</p>
-                          <StatusIndicator status={inv.status === 'paid' ? 'active' : inv.status === 'partially_paid' ? 'expiring' : 'past_due'} customLabel={inv.status.replace(/_/g, ' ')} compact />
-                        </div>
-                      </div>
-                    ))
-                )}
-              </div>
-            ) : null}
-          </div>
-        </Modal>
-      ) : null}
-
       <VitalsModal
         open={Boolean(vitalsTarget)}
         onClose={() => setVitalsTarget(null)}
         patient={vitalsTarget}
       />
-
-      {activeHospital ? (
-        <DischargeSummaryPrintModal
-          open={Boolean(printDischarge)}
-          onClose={() => setPrintDischarge(null)}
-          hospital={activeHospital}
-          summary={printDischarge}
-          patient={printDischarge ? activeData.patients.find((p) => p.id === printDischarge.patientId) : undefined}
-        />
-      ) : null}
     </div>
   );
 }

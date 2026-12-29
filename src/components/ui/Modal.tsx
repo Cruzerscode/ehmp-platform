@@ -40,7 +40,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#08101E]/55 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#0B0D10]/65 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
@@ -49,11 +49,11 @@ export function Modal({
       }}
     >
       <div
-        className={`w-full ${widths[size]} max-h-[90vh] flex flex-col bg-white rounded-lg border border-slate-200 shadow-2xl overflow-hidden`}
+        className={`w-full ${widths[size]} max-h-[90vh] flex flex-col bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden`}
       >
         <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200 shrink-0">
           <div className="min-w-0">
-            <h2 id="modal-title" className="text-lg font-semibold text-[#0F172A] font-display leading-snug">
+            <h2 id="modal-title" className="text-lg font-bold tracking-tight text-[#14171D] font-display leading-snug">
               {title}
             </h2>
             {description ? (
@@ -64,7 +64,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="p-1.5 -mr-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+            className="p-1.5 -mr-1.5 rounded-lg text-slate-400 hover:text-[#14171D] hover:bg-slate-100 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -73,7 +73,7 @@ export function Modal({
         <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
 
         {footer ? (
-          <div className="flex items-center justify-end gap-2.5 px-6 py-3.5 bg-slate-50 border-t border-slate-200 shrink-0">
+          <div className="flex items-center justify-end gap-2.5 px-6 py-3.5 bg-[#F8FAFC] border-t border-slate-200 shrink-0">
             {footer}
           </div>
         ) : null}

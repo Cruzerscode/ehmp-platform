@@ -13,26 +13,35 @@ import {
   ConsultationRecord,
   DeliveryOutcome,
   DischargeSummaryRecord,
+  EmergencyCaseRecord,
+  EmergencyConsumableLine,
+  EmergencyTriageLevel,
   HospitalAppointment,
   HospitalAuditEntry,
   HospitalNavPage,
   HospitalOpsStoreMap,
   HospitalPatient,
+  HospitalServiceItem,
   HospitalStaffMember,
   HospitalStaffRole,
+  InsuranceProvider,
   InvoiceLineItem,
   LabFlag,
   LabOrderStatus,
+  LabTestCatalogItem,
   LabTestOrder,
   OperatingSuite,
+  PatientConsumableUsage,
   PatientVitals,
   PaymentMethod,
   PharmacyMedication,
+  PosShiftLogEntry,
   PreOpChecklist,
   PrescriptionItem,
   PrescriptionOrder,
   RadiologyOrder,
   RadiologyOrderStatus,
+  ServiceRequestRecord,
   SurgerySchedule,
   SurgeryStatus,
   TenantOperationalData,
@@ -92,6 +101,9 @@ export const PAGE_MODULE_MAP: Record<HospitalNavPage, string[] | null> = {
   theater: ['mod-inpatient', 'mod-emr'],
   billing: ['mod-billing', 'mod-finance'],
   wards: ['mod-inpatient'],
+  emergency: null,
+  patient_profile: null,
+  catalog: null,
   staff: null,
 };
 
@@ -127,12 +139,16 @@ interface HospitalOpsContextValue {
   preselectedPatientId: string | null;
   preselectedAppointmentId: string | null;
   preselectedEhrPatientId: string | null;
+  activePatientProfileId: string | null;
+  activePatientProfileTab: string | null;
   launchHospital: (hospitalId: string, initialPage?: HospitalNavPage) => void;
   exitHospital: () => void;
   setActivePage: (page: HospitalNavPage) => void;
   setActiveRole: (role: HospitalStaffRole) => void;
   openClinicalForPatient: (patientId: string, appointmentId?: string) => void;
-  openPatientEhr: (patientId: string) => void;
+  openPatientEhr: (patientId: string, initialTab?: string) => void;
+  openPatientProfile: (patientId: string, initialTab?: string) => void;
+  closePatientProfile: () => void;
   clearPreselectedEhrPatient: () => void;
   isPageModuleEnabled: (page: HospitalNavPage) => boolean;
   restoreActiveTenantData: (data: TenantOperationalData) => void;
@@ -174,10 +190,89 @@ interface HospitalOpsContextValue {
   updateLabOrderStatus: (orderId: string, status: LabOrderStatus) => void;
   verifyLabResult: (orderId: string, result: { resultValue: string; flag: LabFlag; scientistNotes: string }) => void;
 
-  // Pharmacy
+  // Pharmacy & Dispensary Gate
   dispensePrescription: (prescriptionId: string) => { ok: boolean; error?: string };
+  issuePaidDrugOrder: (prescriptionId: string, issuedTo?: 'patient' | 'receptionist') => { ok: boolean; error?: string };
+  sendPrescriptionToCashier: (prescriptionId: string) => { ok: boolean; invoiceId?: string; error?: string };
   restockMedication: (medicationId: string, addedQuantity: number, batchNumber?: string) => void;
   addMedication: (input: Omit<PharmacyMedication, 'id'>) => PharmacyMedication | null;
+  updateMedication: (medicationId: string, updates: Partial<Omit<PharmacyMedication, 'id'>>) => void;
+  bulkImportMedications: (items: Array<Omit<PharmacyMedication, 'id'>>) => number;
+
+  // Master Service & Price Catalog + Visibility Controls
+  addServiceItem: (input: Omit<HospitalServiceItem, 'id' | 'hospitalId'>) => HospitalServiceItem | null;
+  updateServiceItem: (serviceId: string, updates: Partial<Omit<HospitalServiceItem, 'id' | 'hospitalId'>>) => void;
+  deleteServiceItem: (serviceId: string) => void;
+  bulkImportServices: (items: Array<Omit<HospitalServiceItem, 'id' | 'hospitalId'>>) => number;
+  setInventoryVisibleRoles: (roles: HospitalStaffRole[]) => void;
+
+  // Receptionist Walk-In Drug Sale / POS
+  createWalkInDrugSale: (input: {
+    patientId?: string;
+    newPatient?: {
+      firstName: string;
+      lastName: string;
+      gender: HospitalPatient['gender'];
+      phone: string;
+      dateOfBirth?: string;
+      insuranceProvider?: InsuranceProvider;
+    };
+    items: Array<{ medicationId: string; quantity: number }>;
+    paymentMethod: PaymentMethod;
+    referenceNote?: string;
+  }) => { ok: boolean; invoiceId?: string; receiptNumber?: string; prescriptionId?: string; error?: string };
+
+  // Part 2: Patient Profile Workflows, Nurse Queue & Emergency Cases
+  sendPatientToNurse: (
+    patientId: string,
+    reason?: string,
+    appointmentId?: string
+  ) => { ok: boolean; appointmentId?: string };
+  requestPatientServices: (input: {
+    patientId: string;
+    serviceIds: string[];
+    notes?: string;
+  }) => { ok: boolean; serviceRequestId?: string; invoiceId?: string; appointmentId?: string; error?: string };
+  recordPatientConsumable: (input: {
+    patientId: string;
+    medicationId: string;
+    quantity: number;
+    notes?: string;
+    source?: PatientConsumableUsage['source'];
+    emergencyCaseId?: string;
+  }) => { ok: boolean; error?: string };
+  createPatientLabTest: (input: {
+    patientId: string;
+    testName: string;
+    testCode?: string;
+    department?: LabTestCatalogItem['department'];
+    priceNgn?: number;
+    unit?: string;
+    referenceRange?: string;
+    resultValue?: string;
+    flag?: LabFlag;
+    scientistNotes?: string;
+    priority?: VisitPriority;
+  }) => { ok: boolean; orderId?: string; error?: string };
+  logEmergencyCase: (input: {
+    existingPatientId?: string;
+    newPatient?: {
+      firstName: string;
+      lastName: string;
+      gender: HospitalPatient['gender'];
+      phone: string;
+      bloodGroup: BloodGroup;
+    };
+    triageLevel: EmergencyTriageLevel;
+    presentingComplaint: string;
+    actionsTaken: string;
+    consumables: Array<{ medicationId: string; quantity: number }>;
+  }) => { ok: boolean; caseId?: string; patientId?: string; error?: string };
+  updateEmergencyCaseStatus: (
+    caseId: string,
+    status: EmergencyCaseRecord['status'],
+    actionsTaken?: string
+  ) => void;
 
   // Wards & Beds
   admitPatientToBed: (bedId: string, patientId: string, attendingDoctorId: string, reason: string) => void;
@@ -338,6 +433,8 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
   const [preselectedPatientId, setPreselectedPatientId] = useState<string | null>(null);
   const [preselectedAppointmentId, setPreselectedAppointmentId] = useState<string | null>(null);
   const [preselectedEhrPatientId, setPreselectedEhrPatientId] = useState<string | null>(null);
+  const [activePatientProfileId, setActivePatientProfileId] = useState<string | null>(null);
+  const [activePatientProfileTab, setActivePatientProfileTab] = useState<string | null>(null);
   const [portalTenantCode, setPortalTenantCode] = useState<string | null>(() =>
     extractPortalTenantCodeFromLocation()
   );
@@ -826,6 +923,11 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
         radiologyOrders: Array.isArray(snapshot.radiologyOrders) ? snapshot.radiologyOrders : [],
         surgeries: Array.isArray(snapshot.surgeries) ? snapshot.surgeries : [],
         bloodBankUnits: Array.isArray(snapshot.bloodBankUnits) ? snapshot.bloodBankUnits : [],
+        services: Array.isArray(snapshot.services) ? snapshot.services : [],
+        serviceRequests: Array.isArray(snapshot.serviceRequests) ? snapshot.serviceRequests : [],
+        consumableUsages: Array.isArray(snapshot.consumableUsages) ? snapshot.consumableUsages : [],
+        emergencyCases: Array.isArray(snapshot.emergencyCases) ? snapshot.emergencyCases : [],
+        posShiftLogs: Array.isArray(snapshot.posShiftLogs) ? snapshot.posShiftLogs : [],
       };
       setStore((prev) => ({ ...prev, [activeHospital.id]: sanitized }));
       enqueueOfflineMutation(activeHospital.id, sanitized);
@@ -1073,8 +1175,9 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
 
         if (rxItems.length > 0) {
           seqOffset += 1;
+          const rxId = generateId('rx').toLowerCase();
           createdRx.push({
-            id: generateId('rx').toLowerCase(),
+            id: rxId,
             rxNumber: `RX-${shortCode}-${String(activeData.nextOrderSequence + seqOffset).padStart(4, '0')}`,
             patientId: patient.id,
             consultationId: consultId,
@@ -1082,8 +1185,21 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
             prescribedByDoctorName: doctor.name,
             prescribedAt: nowIso,
             status: 'pending',
+            source: 'clinical_rx',
+            paymentStatus: 'unpaid',
             items: rxItems,
             notes: input.prescriptionNotes,
+          });
+          rxItems.forEach((item) => {
+            billingItems.push(
+              createInvoiceItem(
+                'Pharmacy',
+                `${item.medicationName} × ${item.quantity}`,
+                item.quantity,
+                item.unitPrice,
+                rxId
+              )
+            );
           });
         }
       }
@@ -1223,16 +1339,40 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
     [activeStaff, appendAudit, notify, updateActiveTenant]
   );
 
-  const dispensePrescription = useCallback(
-    (prescriptionId: string): { ok: boolean; error?: string } => {
+  const issuePaidDrugOrder = useCallback(
+    (
+      prescriptionId: string,
+      issuedTo: 'patient' | 'receptionist' = 'patient'
+    ): { ok: boolean; error?: string } => {
       if (!activeData) return { ok: false, error: 'Hospital workspace not initialized.' };
+      if (!['hospital_admin', 'pharmacist', 'lab_scientist'].includes(activeRole)) {
+        return {
+          ok: false,
+          error: 'Only Pharmacists, Lab Scientists, or Hospital Administrators can issue dispensary orders.',
+        };
+      }
       const rx = activeData.prescriptions.find((r) => r.id === prescriptionId);
-      if (!rx) return { ok: false, error: 'Prescription not found.' };
-      if (rx.status === 'dispensed') return { ok: false, error: 'Already dispensed.' };
+      if (!rx) return { ok: false, error: 'Prescription order not found.' };
+      if (rx.status === 'dispensed' || rx.status === 'issued_to_receptionist') {
+        return { ok: false, error: 'This drug order has already been issued.' };
+      }
+
+      const linkedInvoice = activeData.invoices.find(
+        (inv) =>
+          inv.id === rx.invoiceId ||
+          inv.items.some((item) => item.category === 'Pharmacy' && item.referenceId === rx.id)
+      );
+      const isPaid = rx.paymentStatus === 'paid' || linkedInvoice?.status === 'paid';
+      if (!isPaid) {
+        return {
+          ok: false,
+          error: 'UNPAID — DO NOT ISSUE. Direct patient to Reception / Cashier to settle payment first.',
+        };
+      }
 
       for (const item of rx.items) {
         const med = activeData.medications.find((m) => m.id === item.medicationId);
-        if (!med) return { ok: false, error: `Medication missing from inventory: ${item.medicationName}.` };
+        if (!med) return { ok: false, error: `Item missing from inventory: ${item.medicationName}.` };
         if (med.stockQuantity < item.quantity) {
           return {
             ok: false,
@@ -1242,9 +1382,13 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       }
 
       const patient = activeData.patients.find((p) => p.id === rx.patientId);
-      const shortCode = activeData.tenantCode.replace(/^EHMP-/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'HOSP';
-      const dispenser = activeStaff?.name ?? 'Hospital Pharmacist';
+      const issuer = activeStaff?.name ?? 'Dispensary Officer';
       const nowIso = new Date().toISOString();
+      const receiptRef =
+        rx.receiptNumber ||
+        linkedInvoice?.payments[linkedInvoice.payments.length - 1]?.receiptNumber ||
+        linkedInvoice?.invoiceNumber ||
+        'PAID';
 
       updateActiveTenant((current) => {
         const updatedMeds = current.medications.map((med) => {
@@ -1255,44 +1399,112 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
 
         const updatedRx = current.prescriptions.map((r) =>
           r.id === prescriptionId
-            ? { ...r, status: 'dispensed' as const, dispensedAt: nowIso, dispensedBy: dispenser }
+            ? {
+                ...r,
+                status: 'issued_to_receptionist' as const,
+                paymentStatus: 'paid' as const,
+                receiptNumber: r.receiptNumber || receiptRef,
+                issuedAt: nowIso,
+                issuedBy: issuer,
+                issuedTo,
+                dispensedAt: nowIso,
+                dispensedBy: issuer,
+              }
             : r
         );
-
-        const billingItems = rx.items.map((item) =>
-          createInvoiceItem(
-            'Pharmacy',
-            `${item.medicationName} × ${item.quantity}`,
-            item.quantity,
-            item.unitPrice,
-            rx.id
-          )
-        );
-
-        const invResult = patient
-          ? appendOrCreateInvoice(current, patient, billingItems, shortCode)
-          : { invoices: current.invoices, nextOrderSequence: current.nextOrderSequence };
 
         return {
           ...current,
           medications: updatedMeds,
           prescriptions: updatedRx,
-          invoices: invResult.invoices,
-          nextOrderSequence: invResult.nextOrderSequence,
           auditLogs: appendAudit(
             current,
             'pharmacy',
-            'Dispensed prescription',
+            'Issued paid drug order',
             rx.rxNumber,
-            `Dispensed ${rx.items.length} item(s) to ${patient ? `${patient.firstName} ${patient.lastName}` : rx.patientId}.`
+            `Issued ${rx.items.length} paid item(s) (Receipt ${receiptRef}) to ${issuedTo === 'receptionist' ? 'Receptionist for handover' : 'Patient'} — ${patient ? `${patient.firstName} ${patient.lastName} (${patient.mrn})` : rx.patientId}.`
           ),
         };
       });
 
-      notify('success', 'Prescription dispensed & billed', `${rx.rxNumber} deducted from stock and added to patient invoice.`);
+      notify(
+        'success',
+        'Drugs issued from dispensary',
+        `${rx.rxNumber} (${receiptRef}) deducted from stock and logged on patient profile.`
+      );
       return { ok: true };
     },
-    [activeData, activeStaff, appendAudit, notify, updateActiveTenant]
+    [activeData, activeRole, activeStaff, appendAudit, notify, updateActiveTenant]
+  );
+
+  const dispensePrescription = useCallback(
+    (prescriptionId: string): { ok: boolean; error?: string } => {
+      return issuePaidDrugOrder(prescriptionId, 'patient');
+    },
+    [issuePaidDrugOrder]
+  );
+
+  const sendPrescriptionToCashier = useCallback(
+    (prescriptionId: string): { ok: boolean; invoiceId?: string; error?: string } => {
+      if (!activeData) return { ok: false, error: 'Hospital workspace not initialized.' };
+      const rx = activeData.prescriptions.find((r) => r.id === prescriptionId);
+      if (!rx) return { ok: false, error: 'Prescription not found.' };
+      if (rx.paymentStatus === 'paid') {
+        return { ok: false, error: 'This order is already paid.' };
+      }
+
+      const existingInv = activeData.invoices.find(
+        (inv) =>
+          inv.id === rx.invoiceId ||
+          inv.items.some((item) => item.category === 'Pharmacy' && item.referenceId === rx.id)
+      );
+      if (existingInv) {
+        notify('info', 'Already on patient invoice', `${rx.rxNumber} is awaiting payment on ${existingInv.invoiceNumber}.`);
+        return { ok: true, invoiceId: existingInv.id };
+      }
+
+      const patient = activeData.patients.find((p) => p.id === rx.patientId);
+      if (!patient) return { ok: false, error: 'Patient profile not found.' };
+
+      const shortCode = activeData.tenantCode.replace(/^EHMP-/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'HOSP';
+      const billingItems = rx.items.map((item) =>
+        createInvoiceItem(
+          'Pharmacy',
+          `${item.medicationName} × ${item.quantity}`,
+          item.quantity,
+          item.unitPrice,
+          rx.id
+        )
+      );
+
+      let linkedInvoiceId: string | undefined;
+      updateActiveTenant((current) => {
+        const invResult = appendOrCreateInvoice(current, patient, billingItems, shortCode);
+        const matchInv = invResult.invoices.find((inv) =>
+          inv.items.some((it) => it.referenceId === rx.id)
+        );
+        linkedInvoiceId = matchInv?.id;
+        return {
+          ...current,
+          invoices: invResult.invoices,
+          nextOrderSequence: invResult.nextOrderSequence,
+          prescriptions: current.prescriptions.map((r) =>
+            r.id === prescriptionId ? { ...r, invoiceId: matchInv?.id, paymentStatus: 'unpaid' as const } : r
+          ),
+          auditLogs: appendAudit(
+            current,
+            'billing',
+            'Sent prescription to cashier',
+            rx.rxNumber,
+            `Billed ${rx.items.length} drug item(s) for ${patient.firstName} ${patient.lastName} (${patient.mrn}).`
+          ),
+        };
+      });
+
+      notify('success', 'Sent to Cashier', `${rx.rxNumber} queued on patient invoice for payment.`);
+      return { ok: true, invoiceId: linkedInvoiceId };
+    },
+    [activeData, appendAudit, notify, updateActiveTenant]
   );
 
   const restockMedication = useCallback(
@@ -1343,6 +1555,398 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       return med;
     },
     [activeData, appendAudit, notify, updateActiveTenant]
+  );
+
+  const updateMedication = useCallback(
+    (medicationId: string, updates: Partial<Omit<PharmacyMedication, 'id'>>) => {
+      updateActiveTenant((current) => {
+        const existing = current.medications.find((m) => m.id === medicationId);
+        return {
+          ...current,
+          medications: current.medications.map((m) =>
+            m.id === medicationId ? { ...m, ...updates } : m
+          ),
+          auditLogs: appendAudit(
+            current,
+            'pharmacy',
+            'Updated inventory item',
+            existing?.sku ?? medicationId,
+            `Updated ${existing?.name ?? 'item'}${updates.unitPrice !== undefined ? ` (price → ${updates.unitPrice})` : ''}.`
+          ),
+        };
+      });
+      notify('success', 'Inventory item updated', 'Saved medication/consumable changes.');
+    },
+    [appendAudit, notify, updateActiveTenant]
+  );
+
+  const bulkImportMedications = useCallback(
+    (items: Array<Omit<PharmacyMedication, 'id'>>): number => {
+      if (!activeData || items.length === 0) return 0;
+      const normalized = items.map((item) => ({
+        ...item,
+        id: generateId('med').toLowerCase(),
+      }));
+      updateActiveTenant((current) => {
+        const existingBySku = new Map(current.medications.map((m) => [m.sku.toLowerCase(), m]));
+        const nextMeds = [...current.medications];
+        normalized.forEach((incoming) => {
+          const match = existingBySku.get(incoming.sku.toLowerCase());
+          if (match) {
+            const idx = nextMeds.findIndex((m) => m.id === match.id);
+            if (idx >= 0) nextMeds[idx] = { ...match, ...incoming, id: match.id };
+          } else {
+            nextMeds.unshift(incoming);
+          }
+        });
+        return {
+          ...current,
+          medications: nextMeds,
+          auditLogs: appendAudit(
+            current,
+            'pharmacy',
+            'Bulk imported inventory items',
+            `${normalized.length} SKUs`,
+            `Imported/updated ${normalized.length} pharmacy & consumable items via catalog import.`
+          ),
+        };
+      });
+      notify('success', 'Inventory imported', `Added/updated ${normalized.length} item(s) in inventory.`);
+      return normalized.length;
+    },
+    [activeData, appendAudit, notify, updateActiveTenant]
+  );
+
+  const addServiceItem = useCallback(
+    (input: Omit<HospitalServiceItem, 'id' | 'hospitalId'>): HospitalServiceItem | null => {
+      if (!activeData) return null;
+      const item: HospitalServiceItem = {
+        ...input,
+        id: generateId('svc').toLowerCase(),
+        hospitalId: activeData.hospitalId,
+      };
+      updateActiveTenant((current) => ({
+        ...current,
+        services: [item, ...(current.services ?? [])],
+        auditLogs: appendAudit(
+          current,
+          'billing',
+          'Added catalog service',
+          item.code,
+          `Added ${item.name} (${item.category}) at ₦${item.priceNgn.toLocaleString()}.`
+        ),
+      }));
+      notify('success', 'Service added', `${item.name} added to hospital price catalog.`);
+      return item;
+    },
+    [activeData, appendAudit, notify, updateActiveTenant]
+  );
+
+  const updateServiceItem = useCallback(
+    (serviceId: string, updates: Partial<Omit<HospitalServiceItem, 'id' | 'hospitalId'>>) => {
+      updateActiveTenant((current) => {
+        const existing = (current.services ?? []).find((s) => s.id === serviceId);
+        return {
+          ...current,
+          services: (current.services ?? []).map((s) =>
+            s.id === serviceId ? { ...s, ...updates } : s
+          ),
+          auditLogs: appendAudit(
+            current,
+            'billing',
+            'Updated catalog service',
+            existing?.code ?? serviceId,
+            `Updated ${existing?.name ?? 'service'}${updates.priceNgn !== undefined ? ` (₦${updates.priceNgn.toLocaleString()})` : ''}${updates.active !== undefined ? ` [${updates.active ? 'active' : 'inactive'}]` : ''}.`
+          ),
+        };
+      });
+      notify('success', 'Service updated', 'Hospital price catalog saved.');
+    },
+    [appendAudit, notify, updateActiveTenant]
+  );
+
+  const deleteServiceItem = useCallback(
+    (serviceId: string) => {
+      updateActiveTenant((current) => {
+        const existing = (current.services ?? []).find((s) => s.id === serviceId);
+        return {
+          ...current,
+          services: (current.services ?? []).filter((s) => s.id !== serviceId),
+          auditLogs: appendAudit(
+            current,
+            'billing',
+            'Removed catalog service',
+            existing?.code ?? serviceId,
+            `Deleted ${existing?.name ?? 'service'} from price catalog.`
+          ),
+        };
+      });
+      notify('info', 'Service removed', 'Removed entry from hospital service catalog.');
+    },
+    [appendAudit, notify, updateActiveTenant]
+  );
+
+  const bulkImportServices = useCallback(
+    (items: Array<Omit<HospitalServiceItem, 'id' | 'hospitalId'>>): number => {
+      if (!activeData || items.length === 0) return 0;
+      const incoming = items.map((item) => ({
+        ...item,
+        id: generateId('svc').toLowerCase(),
+        hospitalId: activeData.hospitalId,
+      }));
+      updateActiveTenant((current) => {
+        const existing = current.services ?? [];
+        const byCode = new Map(existing.map((s) => [s.code.toLowerCase(), s]));
+        const nextServices = [...existing];
+        incoming.forEach((svc) => {
+          const match = byCode.get(svc.code.toLowerCase());
+          if (match) {
+            const idx = nextServices.findIndex((s) => s.id === match.id);
+            if (idx >= 0) nextServices[idx] = { ...match, ...svc, id: match.id };
+          } else {
+            nextServices.push(svc);
+          }
+        });
+        return {
+          ...current,
+          services: nextServices,
+          auditLogs: appendAudit(
+            current,
+            'billing',
+            'Bulk imported service catalog',
+            `${incoming.length} services`,
+            `Imported/updated ${incoming.length} hospital services via CSV.`
+          ),
+        };
+      });
+      notify('success', 'Services imported', `Added/updated ${incoming.length} service(s) in catalog.`);
+      return incoming.length;
+    },
+    [activeData, appendAudit, notify, updateActiveTenant]
+  );
+
+  const setInventoryVisibleRoles = useCallback(
+    (roles: HospitalStaffRole[]) => {
+      const nextRoles = Array.from(new Set<HospitalStaffRole>(['hospital_admin', ...roles]));
+      updateActiveTenant((current) => ({
+        ...current,
+        inventoryVisibleRoles: nextRoles,
+        auditLogs: appendAudit(
+          current,
+          'security',
+          'Updated inventory visibility policy',
+          'Price & Stock Matrix',
+          `Allowed roles: ${nextRoles.join(', ')}.`,
+          'warning'
+        ),
+      }));
+      notify('success', 'Visibility settings saved', 'Inventory and price list access updated across roles.');
+    },
+    [appendAudit, notify, updateActiveTenant]
+  );
+
+  const createWalkInDrugSale = useCallback(
+    (input: {
+      patientId?: string;
+      newPatient?: {
+        firstName: string;
+        lastName: string;
+        gender: HospitalPatient['gender'];
+        phone: string;
+        dateOfBirth?: string;
+        insuranceProvider?: InsuranceProvider;
+      };
+      items: Array<{ medicationId: string; quantity: number }>;
+      paymentMethod: PaymentMethod;
+      referenceNote?: string;
+    }): { ok: boolean; invoiceId?: string; receiptNumber?: string; prescriptionId?: string; error?: string } => {
+      if (!activeData) return { ok: false, error: 'Hospital workspace not initialized.' };
+      if (!['hospital_admin', 'receptionist_cashier'].includes(activeRole)) {
+        return { ok: false, error: 'Only Reception/Cashier or Hospital Admin can process walk-in drug sales.' };
+      }
+      if (!input.items.length) {
+        return { ok: false, error: 'Add at least one drug or consumable to the cart.' };
+      }
+
+      const resolvedItems: PrescriptionItem[] = [];
+      for (const req of input.items) {
+        const med = activeData.medications.find((m) => m.id === req.medicationId);
+        if (!med) return { ok: false, error: 'One of the selected items is no longer in inventory.' };
+        if (req.quantity <= 0) return { ok: false, error: `Invalid quantity for ${med.name}.` };
+        if (med.stockQuantity < req.quantity) {
+          return {
+            ok: false,
+            error: `Insufficient stock for ${med.name} (${med.stockQuantity} available, ${req.quantity} requested).`,
+          };
+        }
+        resolvedItems.push({
+          medicationId: med.id,
+          medicationName: `${med.name} ${med.strength}`,
+          dosage: med.dosageForm,
+          frequency: 'As directed',
+          durationDays: 1,
+          quantity: req.quantity,
+          unitPrice: med.unitPrice,
+        });
+      }
+
+      let targetPatient = input.patientId
+        ? activeData.patients.find((p) => p.id === input.patientId)
+        : undefined;
+      let createdNewPatient: HospitalPatient | null = null;
+
+      const shortCode = activeData.tenantCode.replace(/^EHMP-/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'HOSP';
+      const nowIso = new Date().toISOString();
+
+      if (!targetPatient) {
+        if (!input.newPatient || !input.newPatient.firstName.trim() || !input.newPatient.lastName.trim()) {
+          return { ok: false, error: 'Select an existing patient or enter a new patient name.' };
+        }
+        const mrn = `MRN-${shortCode}-${String(activeData.nextMrnSequence).padStart(4, '0')}`;
+        createdNewPatient = {
+          id: generateId('pt').toLowerCase(),
+          mrn,
+          firstName: input.newPatient.firstName.trim(),
+          lastName: input.newPatient.lastName.trim(),
+          gender: input.newPatient.gender,
+          dateOfBirth: input.newPatient.dateOfBirth || '1995-01-01',
+          phone: input.newPatient.phone.trim(),
+          email: '',
+          address: '',
+          nextOfKinName: '',
+          nextOfKinPhone: '',
+          bloodGroup: 'O+',
+          genotype: 'AA',
+          allergies: [],
+          chronicConditions: [],
+          insuranceProvider: input.newPatient.insuranceProvider || 'Self-Pay',
+          admissionStatus: 'outpatient',
+          registeredAt: nowIso,
+          vitalsHistory: [],
+        };
+        targetPatient = createdNewPatient;
+      }
+
+      const cashier = activeStaff?.name ?? 'Reception Cashier';
+      const rxSeq = activeData.nextOrderSequence + 1;
+      const invSeq = activeData.nextOrderSequence + 2;
+      const rcpSeq = activeData.nextOrderSequence + 503;
+      const rxId = generateId('rx').toLowerCase();
+      const rxNumber = `RX-${shortCode}-${String(rxSeq).padStart(4, '0')}`;
+      const invId = generateId('inv').toLowerCase();
+      const invoiceNumber = `INV-${shortCode}-${String(invSeq).padStart(4, '0')}`;
+      const receiptNumber = `RCP-${shortCode}-${String(rcpSeq)}`;
+
+      const invoiceItems = resolvedItems.map((item) =>
+        createInvoiceItem(
+          'Pharmacy',
+          `${item.medicationName} × ${item.quantity}`,
+          item.quantity,
+          item.unitPrice,
+          rxId
+        )
+      );
+      const subtotal = invoiceItems.reduce((sum, i) => sum + i.total, 0);
+      const isHmoPay =
+        input.paymentMethod === 'HMO Coverage' && targetPatient.insuranceProvider !== 'Self-Pay';
+      const hmoCoveragePercent = isHmoPay
+        ? HMO_COVERAGE_RATES[targetPatient.insuranceProvider] ?? 0
+        : 0;
+      const hmoPortion = Math.round((subtotal * hmoCoveragePercent) / 100);
+      const patientPortion = Math.max(0, subtotal - hmoPortion);
+
+      const paidInvoice: BillingInvoice = recalculateInvoice({
+        id: invId,
+        invoiceNumber,
+        patientId: targetPatient.id,
+        insuranceProvider: targetPatient.insuranceProvider,
+        hmoCoveragePercent,
+        status: 'paid',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        items: invoiceItems,
+        payments: [
+          {
+            id: generateId('pay').toLowerCase(),
+            receiptNumber,
+            amount: patientPortion,
+            method: input.paymentMethod,
+            paidAt: nowIso,
+            collectedBy: cashier,
+            referenceNote: input.referenceNote?.trim() || 'Walk-In Drug Sale / POS',
+          },
+        ],
+        subtotal,
+        hmoPortion,
+        patientPortion,
+        totalPaid: patientPortion,
+        balanceDue: 0,
+      });
+
+      const paidOrder: PrescriptionOrder = {
+        id: rxId,
+        rxNumber,
+        patientId: targetPatient.id,
+        prescribedByDoctorId: activeStaff?.id ?? 'pos-walkin',
+        prescribedByDoctorName: `${cashier} (Walk-In POS)`,
+        prescribedAt: nowIso,
+        status: 'pending',
+        source: 'walk_in_pos',
+        paymentStatus: 'paid',
+        receiptNumber,
+        invoiceId: invId,
+        paidAt: nowIso,
+        paidBy: cashier,
+        paymentMethod: input.paymentMethod,
+        items: resolvedItems,
+        notes: input.referenceNote?.trim() || 'Paid at Reception POS — Present receipt at Dispensary.',
+      };
+
+      const shiftEntry: PosShiftLogEntry = {
+        id: generateId('pos').toLowerCase(),
+        timestamp: nowIso,
+        cashierName: cashier,
+        cashierRole: activeRole,
+        patientId: targetPatient.id,
+        patientName: `${targetPatient.firstName} ${targetPatient.lastName}`,
+        mrn: targetPatient.mrn,
+        invoiceId: invId,
+        invoiceNumber,
+        receiptNumber,
+        prescriptionId: rxId,
+        rxNumber,
+        amount: patientPortion,
+        method: input.paymentMethod,
+        itemCount: resolvedItems.reduce((s, i) => s + i.quantity, 0),
+        summary: resolvedItems.map((i) => `${i.medicationName} ×${i.quantity}`).join(', '),
+      };
+
+      const finalPatient = targetPatient;
+      updateActiveTenant((current) => ({
+        ...current,
+        nextMrnSequence: createdNewPatient ? current.nextMrnSequence + 1 : current.nextMrnSequence,
+        nextOrderSequence: current.nextOrderSequence + 4,
+        patients: createdNewPatient ? [createdNewPatient, ...current.patients] : current.patients,
+        invoices: [paidInvoice, ...current.invoices],
+        prescriptions: [paidOrder, ...current.prescriptions],
+        posShiftLogs: [shiftEntry, ...(current.posShiftLogs ?? [])],
+        auditLogs: appendAudit(
+          current,
+          'billing',
+          'Walk-In POS drug sale paid',
+          receiptNumber,
+          `Sold ${resolvedItems.length} SKU(s) to ${finalPatient.firstName} ${finalPatient.lastName} (${finalPatient.mrn}) via ${input.paymentMethod}. Order ${rxNumber} queued for dispensary.`
+        ),
+      }));
+
+      notify(
+        'success',
+        'Walk-In sale completed',
+        `Receipt ${receiptNumber} stamped PAID. Order ${rxNumber} ready at Dispensary.`
+      );
+      return { ok: true, invoiceId: invId, receiptNumber, prescriptionId: rxId };
+    },
+    [activeData, activeRole, activeStaff, appendAudit, notify, updateActiveTenant]
   );
 
   const admitPatientToBed = useCallback(
@@ -1502,15 +2106,14 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       const shortCode = activeData.tenantCode.replace(/^EHMP-/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'HOSP';
       const receiptNumber = `RCP-${shortCode}-${String(activeData.nextOrderSequence + 500)}`;
       const collector = activeStaff?.name ?? 'Cashier';
+      const nowIso = new Date().toISOString();
 
-      updateActiveTenant((current) => ({
-        ...current,
-        nextOrderSequence: current.nextOrderSequence + 1,
-        invoices: current.invoices.map((item) => {
+      updateActiveTenant((current) => {
+        const updatedInvoices = current.invoices.map((item) => {
           if (item.id !== invoiceId) return item;
           return recalculateInvoice({
             ...item,
-            updatedAt: new Date().toISOString(),
+            updatedAt: nowIso,
             payments: [
               ...item.payments,
               {
@@ -1518,26 +2121,79 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
                 receiptNumber,
                 amount: Math.min(input.amount, item.balanceDue > 0 ? item.balanceDue : input.amount),
                 method: input.method,
-                paidAt: new Date().toISOString(),
+                paidAt: nowIso,
                 collectedBy: collector,
                 referenceNote: input.referenceNote,
               },
             ],
           });
-        }),
-        auditLogs: appendAudit(
-          current,
-          'billing',
-          'Collected invoice payment',
+        });
+
+        const settledInvoice = updatedInvoices.find((i) => i.id === invoiceId);
+        const paidRxIds = new Set(
+          settledInvoice && settledInvoice.status === 'paid'
+            ? settledInvoice.items
+                .filter((it) => it.category === 'Pharmacy' && it.referenceId)
+                .map((it) => it.referenceId as string)
+            : []
+        );
+
+        const updatedPrescriptions =
+          paidRxIds.size > 0 || (settledInvoice && settledInvoice.status === 'paid')
+            ? current.prescriptions.map((rx) =>
+                paidRxIds.has(rx.id) || rx.invoiceId === invoiceId
+                  ? {
+                      ...rx,
+                      paymentStatus: 'paid' as const,
+                      receiptNumber: rx.receiptNumber || receiptNumber,
+                      invoiceId,
+                      paidAt: nowIso,
+                      paidBy: collector,
+                      paymentMethod: input.method,
+                    }
+                  : rx
+              )
+            : current.prescriptions;
+
+        const patient = current.patients.find((p) => p.id === inv.patientId);
+        const paidAmt = Math.min(input.amount, inv.balanceDue > 0 ? inv.balanceDue : input.amount);
+        const shiftEntry: PosShiftLogEntry = {
+          id: generateId('pos').toLowerCase(),
+          timestamp: nowIso,
+          cashierName: collector,
+          cashierRole: activeRole,
+          patientId: inv.patientId,
+          patientName: patient ? `${patient.firstName} ${patient.lastName}` : 'Patient',
+          mrn: patient?.mrn ?? '—',
+          invoiceId: inv.id,
+          invoiceNumber: inv.invoiceNumber,
           receiptNumber,
-          `Received ${input.amount} via ${input.method} for invoice ${inv.invoiceNumber}.`
-        ),
-      }));
+          amount: paidAmt,
+          method: input.method,
+          itemCount: inv.items.reduce((s, i) => s + i.quantity, 0),
+          summary: inv.items.map((i) => i.description).slice(0, 3).join(', '),
+        };
+
+        return {
+          ...current,
+          nextOrderSequence: current.nextOrderSequence + 1,
+          invoices: updatedInvoices,
+          prescriptions: updatedPrescriptions,
+          posShiftLogs: [shiftEntry, ...(current.posShiftLogs ?? [])],
+          auditLogs: appendAudit(
+            current,
+            'billing',
+            'Collected invoice payment',
+            receiptNumber,
+            `Received ${paidAmt} via ${input.method} for invoice ${inv.invoiceNumber}.`
+          ),
+        };
+      });
 
       notify('success', 'Payment recorded', `Receipt ${receiptNumber} issued via ${input.method}.`);
       return { ok: true, receiptNumber };
     },
-    [activeData, activeStaff, appendAudit, notify, updateActiveTenant]
+    [activeData, activeRole, activeStaff, appendAudit, notify, updateActiveTenant]
   );
 
   const updateInvoiceHmo = useCallback(
@@ -2103,14 +2759,709 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
     [appendAudit, notify, updateActiveTenant]
   );
 
-  const openPatientEhr = useCallback((patientId: string) => {
-    setPreselectedEhrPatientId(patientId);
+  const openPatientProfile = useCallback((patientId: string, initialTab?: string) => {
+    setActivePatientProfileId(patientId);
+    setActivePatientProfileTab(initialTab ?? null);
+    setActivePage('patient_profile');
+  }, []);
+
+  const closePatientProfile = useCallback(() => {
+    setActivePatientProfileId(null);
+    setActivePatientProfileTab(null);
     setActivePage('patients');
   }, []);
+
+  const openPatientEhr = useCallback(
+    (patientId: string, initialTab?: string) => {
+      openPatientProfile(patientId, initialTab);
+    },
+    [openPatientProfile]
+  );
 
   const clearPreselectedEhrPatient = useCallback(() => {
     setPreselectedEhrPatientId(null);
   }, []);
+
+  const sendPatientToNurse = useCallback(
+    (
+      patientId: string,
+      reason?: string,
+      appointmentId?: string
+    ): { ok: boolean; appointmentId?: string } => {
+      if (!activeData) return { ok: false };
+      if (activeRole === 'lab_scientist') {
+        notify('error', 'Observe-Only Mode', 'Lab Scientists cannot queue patients to nursing.');
+        return { ok: false };
+      }
+      const patient = activeData.patients.find((p) => p.id === patientId);
+      if (!patient) return { ok: false };
+
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      const timeNow = new Date().toTimeString().slice(0, 5);
+      const onDutyDoctor =
+        activeData.staff.find((s) => s.role === 'doctor' && s.status === 'active') ??
+        activeData.staff.find((s) => s.role === 'doctor') ??
+        activeData.staff[0];
+
+      const existingApt = appointmentId
+        ? activeData.appointments.find((a) => a.id === appointmentId)
+        : activeData.appointments.find(
+            (a) =>
+              a.patientId === patientId &&
+              (a.status === 'scheduled' || a.status === 'checked_in')
+          );
+
+      let targetAptId = existingApt?.id;
+
+      updateActiveTenant((current) => {
+        if (existingApt) {
+          return {
+            ...current,
+            appointments: current.appointments.map((apt) =>
+              apt.id === existingApt.id
+                ? {
+                    ...apt,
+                    status: 'queued_for_nurse' as const,
+                    checkedInAt: apt.checkedInAt ?? nowIso,
+                    reasonForVisit: reason?.trim() || apt.reasonForVisit,
+                  }
+                : apt
+            ),
+            auditLogs: appendAudit(
+              current,
+              'patient',
+              'Sent patient to Nurse Triage Queue',
+              patient.mrn,
+              `${patient.firstName} ${patient.lastName} queued for nursing triage (${existingApt.queueNumber}).`
+            ),
+          };
+        }
+
+        const qNum = `Q-${String(current.nextQueueSequence).padStart(3, '0')}`;
+        const newApt: HospitalAppointment = {
+          id: generateId('apt').toLowerCase(),
+          queueNumber: qNum,
+          patientId,
+          doctorId: onDutyDoctor?.id ?? activeStaff?.id ?? 'unassigned',
+          department: 'Nursing Triage',
+          visitType: 'Outpatient Consultation',
+          scheduledDate: today,
+          scheduledTime: timeNow,
+          priority: 'normal',
+          status: 'queued_for_nurse',
+          reasonForVisit: reason?.trim() || 'Sent to Nurse Triage for vitals & assessment',
+          checkedInAt: nowIso,
+        };
+        targetAptId = newApt.id;
+
+        return {
+          ...current,
+          nextQueueSequence: current.nextQueueSequence + 1,
+          appointments: [newApt, ...current.appointments],
+          auditLogs: appendAudit(
+            current,
+            'patient',
+            'Sent patient to Nurse Triage Queue',
+            patient.mrn,
+            `${patient.firstName} ${patient.lastName} added to Nurse Queue (${qNum}).`
+          ),
+        };
+      });
+
+      notify('success', 'Sent to Nurse Queue', `${patient.firstName} ${patient.lastName} is now queued for Nursing Triage.`);
+      return { ok: true, appointmentId: targetAptId };
+    },
+    [activeData, activeRole, activeStaff, appendAudit, notify, updateActiveTenant]
+  );
+
+  const requestPatientServices = useCallback(
+    (input: {
+      patientId: string;
+      serviceIds: string[];
+      notes?: string;
+    }): { ok: boolean; serviceRequestId?: string; invoiceId?: string; appointmentId?: string; error?: string } => {
+      if (!activeData) return { ok: false, error: 'Hospital workspace not initialized.' };
+      if (activeRole === 'lab_scientist') {
+        return { ok: false, error: 'Lab Scientists are in Observe-Only Mode for service requests.' };
+      }
+      const patient = activeData.patients.find((p) => p.id === input.patientId);
+      if (!patient) return { ok: false, error: 'Patient not found.' };
+      const selectedServices = (activeData.services ?? []).filter((s) =>
+        input.serviceIds.includes(s.id)
+      );
+      if (selectedServices.length === 0) {
+        return { ok: false, error: 'Select at least one service from the catalog.' };
+      }
+
+      const categoryMap: Record<HospitalServiceItem['category'], InvoiceLineItem['category']> = {
+        Consultation: 'Consultation',
+        'Nursing & Procedures': 'Procedure',
+        Laboratory: 'Laboratory',
+        Radiology: 'Radiology',
+        Emergency: 'Triage',
+        'Antenatal & Surgery': 'Maternity',
+      };
+
+      const shortCode = activeData.tenantCode.replace(/^EHMP-/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'HOSP';
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      const timeNow = new Date().toTimeString().slice(0, 5);
+      const reqId = generateId('sreq').toLowerCase();
+      const actor = activeStaff?.name ?? 'Hospital Staff';
+      const totalNgn = selectedServices.reduce((sum, s) => sum + s.priceNgn, 0);
+
+      const lineItems = selectedServices.map((svc) =>
+        createInvoiceItem(categoryMap[svc.category] ?? 'Other', svc.name, 1, svc.priceNgn, reqId)
+      );
+
+      let linkedInvoiceId: string | undefined;
+      let targetAptId: string | undefined;
+
+      const onDutyDoctor =
+        activeData.staff.find((s) => s.role === 'doctor' && s.status === 'active') ??
+        activeData.staff.find((s) => s.role === 'doctor') ??
+        activeData.staff[0];
+
+      updateActiveTenant((current) => {
+        const invResult = appendOrCreateInvoice(current, patient, lineItems, shortCode);
+        const matchedInv = invResult.invoices.find((inv) =>
+          inv.items.some((it) => it.referenceId === reqId)
+        );
+        linkedInvoiceId = matchedInv?.id;
+
+        const existingOpenApt = current.appointments.find(
+          (a) =>
+            a.patientId === patient.id &&
+            (a.status === 'scheduled' || a.status === 'checked_in' || a.status === 'queued_for_nurse')
+        );
+
+        let nextAppointments = current.appointments;
+        let nextQueueSeq = current.nextQueueSequence;
+
+        if (existingOpenApt) {
+          targetAptId = existingOpenApt.id;
+          nextAppointments = current.appointments.map((apt) =>
+            apt.id === existingOpenApt.id
+              ? {
+                  ...apt,
+                  status: 'queued_for_nurse' as const,
+                  checkedInAt: apt.checkedInAt ?? nowIso,
+                  reasonForVisit: selectedServices.map((s) => s.name).join(', '),
+                }
+              : apt
+          );
+        } else {
+          const qNum = `Q-${String(current.nextQueueSequence).padStart(3, '0')}`;
+          const newApt: HospitalAppointment = {
+            id: generateId('apt').toLowerCase(),
+            queueNumber: qNum,
+            patientId: patient.id,
+            doctorId: onDutyDoctor?.id ?? activeStaff?.id ?? 'unassigned',
+            department: 'Nursing Triage',
+            visitType: selectedServices.some((s) => s.category === 'Emergency')
+              ? 'Emergency'
+              : 'Outpatient Consultation',
+            scheduledDate: today,
+            scheduledTime: timeNow,
+            priority: selectedServices.some((s) => s.category === 'Emergency') ? 'emergency' : 'normal',
+            status: 'queued_for_nurse',
+            reasonForVisit: selectedServices.map((s) => s.name).join(', '),
+            checkedInAt: nowIso,
+          };
+          targetAptId = newApt.id;
+          nextQueueSeq = current.nextQueueSequence + 1;
+          nextAppointments = [newApt, ...current.appointments];
+        }
+
+        const record: ServiceRequestRecord = {
+          id: reqId,
+          patientId: patient.id,
+          serviceIds: selectedServices.map((s) => s.id),
+          serviceNames: selectedServices.map((s) => s.name),
+          totalNgn,
+          status: 'queued_for_nurse',
+          requestedAt: nowIso,
+          requestedBy: actor,
+          requestedByRole: activeRole,
+          invoiceId: linkedInvoiceId,
+          appointmentId: targetAptId,
+          notes: input.notes?.trim() || undefined,
+        };
+
+        return {
+          ...current,
+          nextOrderSequence: invResult.nextOrderSequence,
+          nextQueueSequence: nextQueueSeq,
+          invoices: invResult.invoices,
+          appointments: nextAppointments,
+          serviceRequests: [record, ...(current.serviceRequests ?? [])],
+          auditLogs: appendAudit(
+            current,
+            'billing',
+            'Requested services & queued to Nurse',
+            patient.mrn,
+            `Requested ${selectedServices.map((s) => s.name).join(', ')} (₦${totalNgn.toLocaleString()}). Sent to Nurse Triage Queue.`
+          ),
+        };
+      });
+
+      notify(
+        'success',
+        'Services requested & queued',
+        `Added ${selectedServices.length} service(s) to bill and sent ${patient.firstName} to Nurse Triage Queue.`
+      );
+      return { ok: true, serviceRequestId: reqId, invoiceId: linkedInvoiceId, appointmentId: targetAptId };
+    },
+    [activeData, activeRole, activeStaff, appendAudit, notify, updateActiveTenant]
+  );
+
+  const recordPatientConsumable = useCallback(
+    (input: {
+      patientId: string;
+      medicationId: string;
+      quantity: number;
+      notes?: string;
+      source?: PatientConsumableUsage['source'];
+      emergencyCaseId?: string;
+    }): { ok: boolean; error?: string } => {
+      if (!activeData) return { ok: false, error: 'Hospital workspace not initialized.' };
+      if (activeRole === 'lab_scientist') {
+        return { ok: false, error: 'Lab Scientists are in Observe-Only Mode for consumables.' };
+      }
+      const patient = activeData.patients.find((p) => p.id === input.patientId);
+      if (!patient) return { ok: false, error: 'Patient not found.' };
+      const med = activeData.medications.find((m) => m.id === input.medicationId);
+      if (!med) return { ok: false, error: 'Inventory item not found.' };
+      const qty = Math.floor(Number(input.quantity) || 0);
+      if (qty <= 0) return { ok: false, error: 'Quantity must be at least 1.' };
+      if (med.stockQuantity < qty) {
+        return {
+          ok: false,
+          error: `Insufficient stock for ${med.name} (${med.stockQuantity} in stock, ${qty} requested).`,
+        };
+      }
+
+      const shortCode = activeData.tenantCode.replace(/^EHMP-/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'HOSP';
+      const nowIso = new Date().toISOString();
+      const actor = activeStaff?.name ?? 'Staff';
+      const total = qty * med.unitPrice;
+      const usageId = generateId('conu').toLowerCase();
+
+      const lineItem = createInvoiceItem(
+        'Procedure',
+        `Consumable Used: ${med.name} ${med.strength} × ${qty}`,
+        qty,
+        med.unitPrice,
+        usageId
+      );
+
+      updateActiveTenant((current) => {
+        const invResult = appendOrCreateInvoice(current, patient, [lineItem], shortCode);
+        const matchedInv = invResult.invoices.find((inv) =>
+          inv.items.some((it) => it.referenceId === usageId)
+        );
+        const usage: PatientConsumableUsage = {
+          id: usageId,
+          patientId: patient.id,
+          medicationId: med.id,
+          sku: med.sku,
+          name: `${med.name} ${med.strength}`,
+          dosageForm: med.dosageForm,
+          unitPrice: med.unitPrice,
+          quantity: qty,
+          total,
+          usedAt: nowIso,
+          recordedBy: actor,
+          recordedByRole: activeRole,
+          source: input.source ?? 'patient_profile',
+          emergencyCaseId: input.emergencyCaseId,
+          invoiceId: matchedInv?.id,
+          notes: input.notes?.trim() || undefined,
+        };
+
+        const nextEmergencyCases = input.emergencyCaseId
+          ? (current.emergencyCases ?? []).map((ec) =>
+              ec.id === input.emergencyCaseId
+                ? {
+                    ...ec,
+                    consumablesUsed: [
+                      ...ec.consumablesUsed,
+                      {
+                        medicationId: med.id,
+                        sku: med.sku,
+                        name: `${med.name} ${med.strength}`,
+                        quantity: qty,
+                        unitPrice: med.unitPrice,
+                        total,
+                        recordedAt: nowIso,
+                        recordedBy: actor,
+                      },
+                    ],
+                    totalCostNgn: ec.totalCostNgn + total,
+                    invoiceId: ec.invoiceId || matchedInv?.id,
+                  }
+                : ec
+            )
+          : current.emergencyCases ?? [];
+
+        return {
+          ...current,
+          nextOrderSequence: invResult.nextOrderSequence,
+          medications: current.medications.map((m) =>
+            m.id === med.id ? { ...m, stockQuantity: Math.max(0, m.stockQuantity - qty) } : m
+          ),
+          invoices: invResult.invoices,
+          consumableUsages: [usage, ...(current.consumableUsages ?? [])],
+          emergencyCases: nextEmergencyCases,
+          auditLogs: appendAudit(
+            current,
+            input.source === 'emergency' ? 'emergency' : 'pharmacy',
+            'Recorded consumable used',
+            patient.mrn,
+            `Used ${qty} × ${med.name} ${med.strength} (₦${total.toLocaleString()}) on ${patient.firstName} ${patient.lastName}. Stock deducted.`
+          ),
+        };
+      });
+
+      notify(
+        'success',
+        'Consumable recorded & billed',
+        `Deducted ${qty} × ${med.name} from inventory and added ₦${total.toLocaleString()} to patient bill.`
+      );
+      return { ok: true };
+    },
+    [activeData, activeRole, activeStaff, appendAudit, notify, updateActiveTenant]
+  );
+
+  const createPatientLabTest = useCallback(
+    (input: {
+      patientId: string;
+      testName: string;
+      testCode?: string;
+      department?: LabTestCatalogItem['department'];
+      priceNgn?: number;
+      unit?: string;
+      referenceRange?: string;
+      resultValue?: string;
+      flag?: LabFlag;
+      scientistNotes?: string;
+      priority?: VisitPriority;
+    }): { ok: boolean; orderId?: string; error?: string } => {
+      if (!activeData) return { ok: false, error: 'Hospital workspace not initialized.' };
+      if (!['lab_scientist', 'doctor', 'hospital_admin'].includes(activeRole)) {
+        return { ok: false, error: 'Only Lab Scientists, Doctors, or Admins can log lab tests.' };
+      }
+      const patient = activeData.patients.find((p) => p.id === input.patientId);
+      if (!patient) return { ok: false, error: 'Patient not found.' };
+      if (!input.testName.trim()) return { ok: false, error: 'Enter the lab test name.' };
+
+      const shortCode = activeData.tenantCode.replace(/^EHMP-/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'HOSP';
+      const nowIso = new Date().toISOString();
+      const orderId = generateId('lab').toLowerCase();
+      const actor = activeStaff?.name ?? 'Lab Scientist';
+      const price = Math.max(0, Math.round(Number(input.priceNgn) || 0));
+      const hasResult = Boolean(input.resultValue && input.resultValue.trim().length > 0);
+
+      const newOrder: LabTestOrder = {
+        id: orderId,
+        orderNumber: `LAB-${shortCode}-${String(activeData.nextOrderSequence + 1).padStart(4, '0')}`,
+        patientId: patient.id,
+        orderedByDoctorId: activeStaff?.id ?? 'lab-entry',
+        orderedByDoctorName: actor,
+        orderedAt: nowIso,
+        testCode: (input.testCode || input.testName.slice(0, 4)).trim().toUpperCase(),
+        testName: input.testName.trim(),
+        department: input.department || 'Haematology',
+        priority: input.priority || 'normal',
+        price,
+        status: hasResult ? 'completed' : 'pending_sample',
+        sampleCollectedAt: hasResult ? nowIso : undefined,
+        completedAt: hasResult ? nowIso : undefined,
+        resultValue: hasResult ? input.resultValue?.trim() : undefined,
+        unit: input.unit?.trim() || 'result',
+        referenceRange: input.referenceRange?.trim() || 'Standard Ref',
+        flag: hasResult ? input.flag || 'normal' : undefined,
+        scientistNotes: input.scientistNotes?.trim() || undefined,
+        verifiedBy: hasResult ? actor : undefined,
+      };
+
+      updateActiveTenant((current) => {
+        const invResult =
+          price > 0
+            ? appendOrCreateInvoice(
+                current,
+                patient,
+                [createInvoiceItem('Laboratory', `${newOrder.testName} (${newOrder.testCode})`, 1, price, orderId)],
+                shortCode
+              )
+            : { invoices: current.invoices, nextOrderSequence: current.nextOrderSequence };
+
+        return {
+          ...current,
+          nextOrderSequence: Math.max(current.nextOrderSequence + 1, invResult.nextOrderSequence),
+          labOrders: [newOrder, ...current.labOrders],
+          invoices: invResult.invoices,
+          auditLogs: appendAudit(
+            current,
+            'lab',
+            hasResult ? 'Logged completed lab test' : 'Ordered lab test',
+            newOrder.orderNumber,
+            `${newOrder.testName}${hasResult ? `: ${newOrder.resultValue} (${newOrder.flag?.toUpperCase()})` : ''} for ${patient.firstName} ${patient.lastName} (${patient.mrn}).`,
+            newOrder.flag === 'critical' ? 'critical' : 'info'
+          ),
+        };
+      });
+
+      notify(
+        'success',
+        hasResult ? 'Lab test logged & verified' : 'Lab test added',
+        `${newOrder.testName} recorded on ${patient.firstName} ${patient.lastName}'s profile.`
+      );
+      return { ok: true, orderId };
+    },
+    [activeData, activeRole, activeStaff, appendAudit, notify, updateActiveTenant]
+  );
+
+  const logEmergencyCase = useCallback(
+    (input: {
+      existingPatientId?: string;
+      newPatient?: {
+        firstName: string;
+        lastName: string;
+        gender: HospitalPatient['gender'];
+        phone: string;
+        bloodGroup: BloodGroup;
+      };
+      triageLevel: EmergencyTriageLevel;
+      presentingComplaint: string;
+      actionsTaken: string;
+      consumables: Array<{ medicationId: string; quantity: number }>;
+    }): { ok: boolean; caseId?: string; patientId?: string; error?: string } => {
+      if (!activeData) return { ok: false, error: 'Hospital workspace not initialized.' };
+      if (!['hospital_admin', 'doctor', 'nurse', 'receptionist_cashier'].includes(activeRole)) {
+        return { ok: false, error: 'Your role cannot log emergency cases.' };
+      }
+      if (!input.presentingComplaint.trim()) {
+        return { ok: false, error: 'Enter the presenting emergency complaint.' };
+      }
+
+      const resolvedConsumables: EmergencyConsumableLine[] = [];
+      const nowIso = new Date().toISOString();
+      const actor = activeStaff?.name ?? 'Emergency Staff';
+
+      for (const req of input.consumables) {
+        const med = activeData.medications.find((m) => m.id === req.medicationId);
+        if (!med) return { ok: false, error: 'Selected emergency item is missing from inventory.' };
+        const qty = Math.floor(Number(req.quantity) || 0);
+        if (qty <= 0) return { ok: false, error: `Invalid quantity for ${med.name}.` };
+        if (med.stockQuantity < qty) {
+          return {
+            ok: false,
+            error: `Insufficient stock for ${med.name} (${med.stockQuantity} in stock, ${qty} requested).`,
+          };
+        }
+        resolvedConsumables.push({
+          medicationId: med.id,
+          sku: med.sku,
+          name: `${med.name} ${med.strength}`,
+          quantity: qty,
+          unitPrice: med.unitPrice,
+          total: qty * med.unitPrice,
+          recordedAt: nowIso,
+          recordedBy: actor,
+        });
+      }
+
+      let targetPatient = input.existingPatientId
+        ? activeData.patients.find((p) => p.id === input.existingPatientId)
+        : undefined;
+      let createdPatient: HospitalPatient | null = null;
+      const shortCode = activeData.tenantCode.replace(/^EHMP-/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'HOSP';
+
+      if (!targetPatient) {
+        if (!input.newPatient || !input.newPatient.firstName.trim() || !input.newPatient.lastName.trim()) {
+          return { ok: false, error: 'Select an existing patient or enter a new patient name.' };
+        }
+        createdPatient = {
+          id: generateId('pat').toLowerCase(),
+          mrn: `MRN-${shortCode}-${String(activeData.nextMrnSequence).padStart(4, '0')}`,
+          firstName: input.newPatient.firstName.trim(),
+          lastName: input.newPatient.lastName.trim(),
+          gender: input.newPatient.gender,
+          dateOfBirth: '1990-01-01',
+          phone: input.newPatient.phone.trim() || 'Emergency Walk-In',
+          email: '',
+          address: 'Emergency Unit',
+          nextOfKinName: 'Pending Emergency Contact',
+          nextOfKinPhone: input.newPatient.phone.trim() || 'Pending',
+          bloodGroup: input.newPatient.bloodGroup,
+          genotype: 'AA',
+          allergies: [],
+          chronicConditions: [],
+          insuranceProvider: 'Self-Pay',
+          admissionStatus: 'outpatient',
+          registeredAt: nowIso,
+          vitalsHistory: [],
+        };
+        targetPatient = createdPatient;
+      }
+
+      const caseId = generateId('emg').toLowerCase();
+      const caseNumber = `EMG-${shortCode}-${String(activeData.nextOrderSequence + 1).padStart(4, '0')}`;
+      const emgFeeService = (activeData.services ?? []).find((s) => s.category === 'Emergency' && s.active);
+      const emgBaseFee = emgFeeService?.priceNgn ?? 10000;
+      const consumablesTotal = resolvedConsumables.reduce((s, c) => s + c.total, 0);
+      const totalCostNgn = emgBaseFee + consumablesTotal;
+
+      const billingItems: InvoiceLineItem[] = [
+        createInvoiceItem(
+          'Triage',
+          `${emgFeeService?.name ?? 'Emergency Triage & Stabilization'} (${input.triageLevel}) — ${caseNumber}`,
+          1,
+          emgBaseFee,
+          caseId
+        ),
+        ...resolvedConsumables.map((c) =>
+          createInvoiceItem('Procedure', `Emergency Item: ${c.name} × ${c.quantity}`, c.quantity, c.unitPrice, caseId)
+        ),
+      ];
+
+      const onDutyDoctor =
+        activeData.staff.find((s) => s.role === 'doctor' && s.status === 'active') ??
+        activeData.staff.find((s) => s.role === 'doctor') ??
+        activeData.staff[0];
+
+      const qNum = `EM-${String(activeData.nextQueueSequence).padStart(3, '0')}`;
+      const emergencyApt: HospitalAppointment = {
+        id: generateId('apt').toLowerCase(),
+        queueNumber: qNum,
+        patientId: targetPatient.id,
+        doctorId: onDutyDoctor?.id ?? activeStaff?.id ?? 'emergency',
+        department: 'Emergency',
+        visitType: 'Emergency',
+        scheduledDate: nowIso.slice(0, 10),
+        scheduledTime: new Date().toTimeString().slice(0, 5),
+        priority: 'emergency',
+        status: 'in_consultation',
+        reasonForVisit: input.presentingComplaint.trim(),
+        checkedInAt: nowIso,
+        triagedAt: nowIso,
+        consultStartedAt: nowIso,
+      };
+
+      const finalPatient = targetPatient;
+      updateActiveTenant((current) => {
+        const invResult = appendOrCreateInvoice(current, finalPatient, billingItems, shortCode);
+        const matchedInv = invResult.invoices.find((inv) =>
+          inv.items.some((it) => it.referenceId === caseId)
+        );
+        const newCase: EmergencyCaseRecord = {
+          id: caseId,
+          caseNumber,
+          patientId: finalPatient.id,
+          triageLevel: input.triageLevel,
+          presentingComplaint: input.presentingComplaint.trim(),
+          actionsTaken: input.actionsTaken.trim() || 'Initial emergency stabilization initiated.',
+          status: 'active',
+          loggedAt: nowIso,
+          loggedBy: actor,
+          loggedByRole: activeRole,
+          consumablesUsed: resolvedConsumables,
+          totalCostNgn,
+          invoiceId: matchedInv?.id,
+          appointmentId: emergencyApt.id,
+        };
+
+        const usageEntries: PatientConsumableUsage[] = resolvedConsumables.map((c) => {
+          const medRef = current.medications.find((m) => m.id === c.medicationId);
+          return {
+            id: generateId('conu').toLowerCase(),
+            patientId: finalPatient.id,
+            medicationId: c.medicationId,
+            sku: c.sku,
+            name: c.name,
+            dosageForm: medRef?.dosageForm ?? 'Consumable',
+            unitPrice: c.unitPrice,
+            quantity: c.quantity,
+            total: c.total,
+            usedAt: nowIso,
+            recordedBy: actor,
+            recordedByRole: activeRole,
+            source: 'emergency',
+            emergencyCaseId: caseId,
+            invoiceId: matchedInv?.id,
+            notes: `Emergency ${caseNumber} (${input.triageLevel})`,
+          };
+        });
+
+        const nextMeds = current.medications.map((med) => {
+          const usedQty = resolvedConsumables
+            .filter((c) => c.medicationId === med.id)
+            .reduce((s, c) => s + c.quantity, 0);
+          return usedQty > 0 ? { ...med, stockQuantity: Math.max(0, med.stockQuantity - usedQty) } : med;
+        });
+
+        return {
+          ...current,
+          nextMrnSequence: createdPatient ? current.nextMrnSequence + 1 : current.nextMrnSequence,
+          nextQueueSequence: current.nextQueueSequence + 1,
+          nextOrderSequence: Math.max(current.nextOrderSequence + 2, invResult.nextOrderSequence),
+          patients: createdPatient ? [createdPatient, ...current.patients] : current.patients,
+          medications: nextMeds,
+          appointments: [emergencyApt, ...current.appointments],
+          invoices: invResult.invoices,
+          consumableUsages: [...usageEntries, ...(current.consumableUsages ?? [])],
+          emergencyCases: [newCase, ...(current.emergencyCases ?? [])],
+          auditLogs: appendAudit(
+            current,
+            'emergency',
+            `Logged Triage ${input.triageLevel} emergency case`,
+            caseNumber,
+            `${finalPatient.firstName} ${finalPatient.lastName} (${finalPatient.mrn}): ${input.presentingComplaint.trim()}. ${resolvedConsumables.length} emergency item(s) billed (Total ₦${totalCostNgn.toLocaleString()}).`,
+            'critical'
+          ),
+        };
+      });
+
+      notify(
+        'warning',
+        `Emergency ${caseNumber} logged`,
+        `Billed ₦${totalCostNgn.toLocaleString()} and deducted ${resolvedConsumables.length} inventory item(s).`
+      );
+      return { ok: true, caseId, patientId: finalPatient.id };
+    },
+    [activeData, activeRole, activeStaff, appendAudit, notify, updateActiveTenant]
+  );
+
+  const updateEmergencyCaseStatus = useCallback(
+    (caseId: string, status: EmergencyCaseRecord['status'], actionsTaken?: string) => {
+      updateActiveTenant((current) => {
+        const target = (current.emergencyCases ?? []).find((c) => c.id === caseId);
+        return {
+          ...current,
+          emergencyCases: (current.emergencyCases ?? []).map((c) =>
+            c.id === caseId
+              ? {
+                  ...c,
+                  status,
+                  actionsTaken: actionsTaken?.trim() ? actionsTaken.trim() : c.actionsTaken,
+                }
+              : c
+          ),
+          auditLogs: appendAudit(
+            current,
+            'emergency',
+            'Updated emergency case status',
+            target?.caseNumber ?? caseId,
+            `Status moved to ${status}.`
+          ),
+        };
+      });
+      notify('info', 'Emergency case updated', `Marked case as ${status}.`);
+    },
+    [appendAudit, notify, updateActiveTenant]
+  );
 
   // --- Wave 4: Blood Bank & Crossmatch ---
   const logBloodUnit = useCallback(
@@ -2364,12 +3715,16 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       preselectedPatientId,
       preselectedAppointmentId,
       preselectedEhrPatientId,
+      activePatientProfileId,
+      activePatientProfileTab,
       launchHospital,
       exitHospital,
       setActivePage,
       setActiveRole,
       openClinicalForPatient,
       openPatientEhr,
+      openPatientProfile,
+      closePatientProfile,
       clearPreselectedEhrPatient,
       isPageModuleEnabled,
       restoreActiveTenantData,
@@ -2392,8 +3747,24 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       updateLabOrderStatus,
       verifyLabResult,
       dispensePrescription,
+      issuePaidDrugOrder,
+      sendPrescriptionToCashier,
       restockMedication,
       addMedication,
+      updateMedication,
+      bulkImportMedications,
+      addServiceItem,
+      updateServiceItem,
+      deleteServiceItem,
+      bulkImportServices,
+      setInventoryVisibleRoles,
+      createWalkInDrugSale,
+      sendPatientToNurse,
+      requestPatientServices,
+      recordPatientConsumable,
+      createPatientLabTest,
+      logEmergencyCase,
+      updateEmergencyCaseStatus,
       admitPatientToBed,
       dischargePatientFromBed,
       setBedStatus,
@@ -2427,10 +3798,14 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       preselectedPatientId,
       preselectedAppointmentId,
       preselectedEhrPatientId,
+      activePatientProfileId,
+      activePatientProfileTab,
       launchHospital,
       exitHospital,
       openClinicalForPatient,
       openPatientEhr,
+      openPatientProfile,
+      closePatientProfile,
       clearPreselectedEhrPatient,
       isPageModuleEnabled,
       restoreActiveTenantData,
@@ -2453,8 +3828,24 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       updateLabOrderStatus,
       verifyLabResult,
       dispensePrescription,
+      issuePaidDrugOrder,
+      sendPrescriptionToCashier,
       restockMedication,
       addMedication,
+      updateMedication,
+      bulkImportMedications,
+      addServiceItem,
+      updateServiceItem,
+      deleteServiceItem,
+      bulkImportServices,
+      setInventoryVisibleRoles,
+      createWalkInDrugSale,
+      sendPatientToNurse,
+      requestPatientServices,
+      recordPatientConsumable,
+      createPatientLabTest,
+      logEmergencyCase,
+      updateEmergencyCaseStatus,
       admitPatientToBed,
       dischargePatientFromBed,
       setBedStatus,

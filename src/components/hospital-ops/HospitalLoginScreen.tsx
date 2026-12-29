@@ -1,10 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, Eye, EyeOff, KeyRound, Lock, ShieldCheck, UserCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  Lock,
+  ShieldCheck,
+  UserCheck,
+} from 'lucide-react';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
-import { getContrastText, isValidHexColor } from '../../services/formatters';
+import { isValidHexColor } from '../../services/formatters';
 import { ROLE_LABELS } from '../../services/hospitalOpsStorage';
 import { HospitalRecord } from '../../types/ehmp';
 import { HospitalMark } from '../ui/HospitalMark';
+import { Motiv8XLogo } from '../ui/Motiv8XLogo';
 import { NetworkSyncStatusPill } from '../ui/NetworkSyncStatusPill';
 import { ToastContainer } from '../ui/ToastContainer';
 
@@ -30,17 +39,10 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
       });
   }, [activeData?.staff]);
 
-  const primary = isValidHexColor(hospital.branding.primaryColor)
-    ? hospital.branding.primaryColor
-    : '#0B1628';
+  const hasCustomLogo = Boolean(hospital.branding.logoDataUrl);
   const secondary = isValidHexColor(hospital.branding.secondaryColor)
     ? hospital.branding.secondaryColor
-    : '#1E3A5F';
-  const accent = isValidHexColor(hospital.branding.accentColor)
-    ? hospital.branding.accentColor
-    : '#1D4ED8';
-  const primaryText = getContrastText(primary);
-  const accentText = getContrastText(accent);
+    : '#1E222A';
   const displayName = hospital.branding.displayName?.trim() || hospital.name;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -63,84 +65,119 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] flex flex-col">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-screen">
-        {/* Left White-Label Brand Panel */}
-        <aside
-          className="lg:col-span-5 p-8 sm:p-12 lg:p-14 flex flex-col justify-between relative overflow-hidden"
-          style={{ backgroundColor: primary, color: primaryText }}
-        >
+        {/* Left Atmospheric Obsidian-Crimson Brand Showcase */}
+        <aside className="lg:col-span-5 motiv8x-obsidian-hero text-white p-8 sm:p-12 lg:p-14 flex flex-col justify-between relative overflow-hidden border-r border-white/[0.08]">
+          <div
+            className="absolute inset-0 motiv8x-grid-pattern opacity-80 pointer-events-none"
+            aria-hidden="true"
+          />
+
+          {/* Top Brand Lockup */}
           <div className="relative z-10 flex items-center gap-3.5">
-            <HospitalMark
-              name={displayName}
-              logoDataUrl={hospital.branding.logoDataUrl}
-              primaryColor={secondary}
-              size="lg"
-            />
+            {hasCustomLogo ? (
+              <HospitalMark
+                name={displayName}
+                logoDataUrl={hospital.branding.logoDataUrl}
+                primaryColor={secondary}
+                size="lg"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-xl bg-white/[0.06] border border-white/[0.1] flex items-center justify-center shrink-0">
+                <Motiv8XLogo variant="dark" size={26} />
+              </div>
+            )}
             <div className="min-w-0">
-              <p className="font-display font-semibold text-base sm:text-lg leading-tight truncate">
+              <p className="font-display font-bold text-base sm:text-lg leading-tight tracking-tight truncate">
                 {displayName}
               </p>
-              <p className="text-xs opacity-75 truncate mt-0.5">
+              <p className="text-xs text-slate-400 truncate mt-0.5">
                 {hospital.branding.tagline || `${hospital.city}, ${hospital.country}`}
               </p>
             </div>
           </div>
 
-          <div className="relative z-10 my-12 lg:my-0 space-y-5 max-w-md">
-            <div className="w-10 h-0.5 rounded-full" style={{ backgroundColor: accent }} />
-            <h1 className="font-display font-semibold text-2xl sm:text-3xl leading-tight tracking-tight [text-wrap:balance]">
-              {hospital.branding.loginHeadline || `${displayName} Staff Portal`}
-            </h1>
-            <p className="text-sm sm:text-[15px] opacity-80 leading-relaxed">
-              {hospital.branding.loginSubtext ||
-                'Sign in with your assigned Staff ID and password to access authorized clinical, diagnostic, pharmacy, and billing operations.'}
-            </p>
-            <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-80">
-              <span className="inline-flex items-center gap-1.5 font-mono">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                {hospital.tenantCode}
-              </span>
-              <span aria-hidden="true">·</span>
+          {/* Editorial Headline Showcase */}
+          <div className="relative z-10 my-12 lg:my-0 space-y-6 max-w-md">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
+              <ShieldCheck className="w-4 h-4 text-[#E52421] shrink-0" />
+              <span className="font-mono">{hospital.tenantCode}</span>
+              <span className="text-white/30" aria-hidden="true">·</span>
               <span>
                 {hospital.city}, {hospital.country}
               </span>
             </div>
+
+            <h1 className="font-display font-bold text-3xl sm:text-[40px] leading-[1.08] tracking-tight text-white [text-wrap:balance]">
+              {hospital.branding.loginHeadline || 'Precision Clinical Infrastructure.'}
+            </h1>
+
+            <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+              {hospital.branding.loginSubtext ||
+                'Unified clinical care, diagnostics, dispensary, POS billing, and emergency workflows engineered for zero-latency hospital operations.'}
+            </p>
+
+            <div className="pt-2 border-t border-white/[0.08] flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+              <span>Role-scoped access</span>
+              <span className="text-white/25" aria-hidden="true">·</span>
+              <span>Offline-ready sync</span>
+              <span className="text-white/25" aria-hidden="true">·</span>
+              <span className="font-mono">{hospital.currency} billing</span>
+            </div>
           </div>
 
-          <div className="relative z-10 pt-6 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs opacity-75">
-            <span className="truncate">
-              Support: {hospital.branding.supportEmail || hospital.email}
+          {/* Powered By Motiv8X Footer */}
+          <div className="relative z-10 pt-6 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-2 text-xs text-slate-300">
+              <Motiv8XLogo variant="dark" size={16} />
+              <span className="font-medium">Powered by Motiv8X Technology</span>
+            </div>
+            <span className="text-xs text-slate-400 truncate">
+              {hospital.branding.supportEmail || hospital.email}
             </span>
-            <span className="font-mono shrink-0">{hospital.currency} Portal</span>
           </div>
         </aside>
 
-        {/* Right Staff Authentication Form */}
-        <main className="lg:col-span-7 bg-white flex flex-col">
-          <div className="px-6 sm:px-10 py-5 flex items-center justify-between border-b border-slate-100">
+        {/* Right High-Contrast Staff Authentication Surface */}
+        <main className="lg:col-span-7 bg-[#F8FAFC] flex flex-col">
+          <div className="px-6 sm:px-10 py-5 flex items-center justify-between bg-white border-b border-slate-200/80">
             <p className="text-xs font-medium text-slate-500">
-              Authorized Staff Access · <span className="font-mono text-slate-700">{hospital.tenantCode}</span>
+              Authorized Staff Access
+              <span className="mx-2 text-slate-300" aria-hidden="true">·</span>
+              <span className="font-mono text-[#14171D]">{hospital.tenantCode}</span>
             </p>
             <NetworkSyncStatusPill />
           </div>
 
           <div className="flex-1 flex items-center justify-center px-6 sm:px-10 py-12">
-            <div className="w-full max-w-md space-y-8">
-              <div className="space-y-2">
-                <h2 className="font-display text-2xl font-semibold text-[#0F172A] tracking-tight">
-                  Staff Sign In
-                </h2>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Select your name and enter your password to access your role-scoped workspace at{' '}
-                  <strong className="font-medium text-[#0F172A]">{displayName}</strong>.
-                </p>
+            <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8 sm:p-9 shadow-sm space-y-7">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1.5 min-w-0">
+                  <h2 className="font-display text-2xl font-bold text-[#14171D] tracking-tight">
+                    Staff Sign In
+                  </h2>
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    Select your name and enter your password to enter{' '}
+                    <strong className="font-semibold text-[#14171D]">{displayName}</strong>.
+                  </p>
+                </div>
+                {hasCustomLogo ? (
+                  <HospitalMark
+                    name={displayName}
+                    logoDataUrl={hospital.branding.logoDataUrl}
+                    primaryColor="#14171D"
+                    size="md"
+                  />
+                ) : (
+                  <Motiv8XLogo variant="light" size={24} className="mt-1" />
+                )}
               </div>
 
               {hospital.status === 'suspended' ? (
                 <div
                   role="alert"
-                  className="p-5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-900"
+                  className="p-5 rounded-xl bg-red-50 border border-red-200 text-sm text-red-900"
                 >
                   <p className="font-semibold">Portal Temporarily Suspended</p>
                   <p className="mt-1.5 text-xs text-red-800 leading-relaxed">
@@ -154,12 +191,12 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                     <div className="space-y-1.5">
                       <label
                         htmlFor="portal-staff-id"
-                        className="block text-sm font-medium text-slate-700"
+                        className="block text-sm font-semibold text-[#14171D]"
                       >
                         Select Staff Member
                       </label>
                       <div className="relative">
-                        <UserCheck className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <UserCheck className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <select
                           id="portal-staff-id"
                           value={staffId}
@@ -170,8 +207,8 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                           autoComplete="username"
                           autoFocus
                           aria-required="true"
-                          className={`w-full appearance-none pl-9 pr-9 py-2.5 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15 ${
-                            staffId ? 'text-[#0F172A] font-medium' : 'text-slate-500'
+                          className={`w-full appearance-none pl-10 pr-9 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#E52421] focus:ring-2 focus:ring-[#E52421]/15 transition-colors ${
+                            staffId ? 'text-[#14171D] font-medium' : 'text-slate-500'
                           }`}
                         >
                           <option value="">Select your name...</option>
@@ -179,7 +216,7 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                             <option
                               key={member.id}
                               value={member.employeeCode}
-                              className="text-[#0F172A]"
+                              className="text-[#14171D]"
                             >
                               {member.name} — {ROLE_LABELS[member.role] ?? member.role}
                             </option>
@@ -202,12 +239,12 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                     <div className="space-y-1.5">
                       <label
                         htmlFor="portal-staff-password"
-                        className="block text-sm font-medium text-slate-700"
+                        className="block text-sm font-semibold text-[#14171D]"
                       >
                         Password
                       </label>
                       <div className="relative">
-                        <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           id="portal-staff-password"
                           type={showPassword ? 'text' : 'password'}
@@ -218,13 +255,13 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                           }}
                           placeholder="Enter your password"
                           autoComplete="current-password"
-                          className="w-full pl-9 pr-10 py-2.5 text-sm bg-white border border-slate-300 rounded-md placeholder:text-slate-400 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15"
+                          className="w-full pl-10 pr-10 py-2.5 text-sm bg-white border border-slate-300 rounded-lg placeholder:text-slate-400 focus:outline-none focus:border-[#E52421] focus:ring-2 focus:ring-[#E52421]/15 transition-colors"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
                           aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[#14171D] rounded"
                         >
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -234,7 +271,7 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                     {error ? (
                       <div
                         role="alert"
-                        className="text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-md px-3.5 py-2.5 leading-relaxed"
+                        className="text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5 leading-relaxed"
                       >
                         {error}
                       </div>
@@ -242,20 +279,16 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
 
                     <button
                       type="submit"
-                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-medium transition-opacity hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-offset-2"
-                      style={{
-                        backgroundColor: accent,
-                        color: accentText,
-                      }}
+                      className="group w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold text-white bg-[#E52421] hover:bg-[#C81D1A] motiv8x-crimson-glow transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E52421] active:scale-[0.99]"
                     >
-                      <KeyRound className="w-4 h-4 shrink-0" />
                       <span>Sign In to Hospital Workspace</span>
+                      <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 shrink-0" />
                     </button>
                   </form>
 
                   <div className="pt-5 border-t border-slate-200">
                     <p className="text-xs text-slate-500 leading-relaxed">
-                      Hospital Administrators: Select your name and sign in with your default administrator password. Forgot your password? Contact your hospital administrator to issue a reset.
+                      Hospital Administrators sign in with their default administrator password. Forgot your password? Contact your hospital administrator to issue a reset.
                     </p>
                   </div>
                 </>

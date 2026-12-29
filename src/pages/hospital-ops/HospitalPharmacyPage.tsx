@@ -1,8 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Lock, Pill, Plus, Search, ShieldAlert } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  EyeOff,
+  Lock,
+  Pill,
+  Plus,
+  Receipt,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
 import { checkDrugAllergyConflicts, ROLE_PERMISSIONS } from '../../services/clinicalSafety';
-import { formatCurrency, formatDate } from '../../services/formatters';
+import { formatCurrency, formatDate, formatDateTime } from '../../services/formatters';
 import { PharmacyMedication, PrescriptionOrder } from '../../types/hospitalOps';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -13,13 +24,23 @@ import { StatusIndicator } from '../../components/ui/StatusIndicator';
 import { Tabs } from '../../components/ui/Tabs';
 
 export function HospitalPharmacyPage() {
-  const { activeData, activeRole, dispensePrescription, restockMedication, addMedication } = useHospitalOps();
+  const {
+    activeData,
+    activeRole,
+    issuePaidDrugOrder,
+    sendPrescriptionToCashier,
+    restockMedication,
+    addMedication,
+  } = useHospitalOps();
   const perms = ROLE_PERMISSIONS[activeRole];
+  const canIssueDispensary =
+    activeRole === 'hospital_admin' || activeRole === 'pharmacist' || activeRole === 'lab_scientist';
   const [tab, setTab] = useState<'queue' | 'inventory'>('queue');
   const [search, setSearch] = useState('');
   const [dispenseError, setDispenseError] = useState<string | null>(null);
   const [allergyReviewTarget, setAllergyReviewTarget] = useState<{
     rx: PrescriptionOrder;
+    issuedTo: 'patient' | 'receptionist';
     conflicts: Array<{ allergen: string; medicationName: string; reason: string }>;
   } | null>(null);
   const [overrideChecked, setOverrideChecked] = useState(false);
@@ -56,19 +77,40 @@ export function HospitalPharmacyPage() {
 
   if (!activeData) return null;
 
+  const canViewInventory = (activeData.inventoryVisibleRoles ?? ['hospital_admin']).includes(activeRole);
   const pendingRx = activeData.prescriptions.filter((r) => r.status === 'pending');
   const lowStockCount = activeData.medications.filter((m) => m.stockQuantity <= m.reorderLevel).length;
 
-  const executeDispense = (rxId: string) => {
+  const getRxPaymentState = (rx: PrescriptionOrder) => {
+    const linkedInvoice = activeData.invoices.find(
+      (inv) =>
+        inv.id === rx.invoiceId ||
+        inv.items.some((item) => item.category === 'Pharmacy' && item.referenceId === rx.id)
+    );
+    const isPaid = rx.paymentStatus === 'paid' || linkedInvoice?.status === 'paid';
+    const receiptRef =
+      rx.receiptNumber ||
+      linkedInvoice?.payments[linkedInvoice.payments.length - 1]?.receiptNumber ||
+      linkedInvoice?.invoiceNumber ||
+      '';
+    return { isPaid, linkedInvoice, receiptRef };
+  };
+
+  const executeIssue = (rxId: string, issuedTo: 'patient' | 'receptionist') => {
     setDispenseError(null);
-    const res = dispensePrescription(rxId);
+    const res = issuePaidDrugOrder(rxId, issuedTo);
     if (!res.ok && res.error) {
       setDispenseError(res.error);
     }
   };
 
-  const handleDispenseClick = (rx: PrescriptionOrder) => {
-    if (!perms.canManagePharmacy) return;
+  const handleIssueClick = (rx: PrescriptionOrder, issuedTo: 'patient' | 'receptionist') => {
+    if (!canIssueDispensary) return;
+    const { isPaid } = getRxPaymentState(rx);
+    if (!isPaid) {
+      setDispenseError('UNPAID — DO NOT ISSUE. Direct patient to Reception / Cashier to complete payment first.');
+      return;
+    }
     const patient = activeData.patients.find((p) => p.id === rx.patientId);
     if (patient && patient.allergies.length > 0) {
       const conflicts = rx.items.flatMap((item) => {
@@ -77,11 +119,11 @@ export function HospitalPharmacyPage() {
       });
       if (conflicts.length > 0) {
         setOverrideChecked(false);
-        setAllergyReviewTarget({ rx, conflicts });
+        setAllergyReviewTarget({ rx, issuedTo, conflicts });
         return;
       }
     }
-    executeDispense(rx.id);
+    executeIssue(rx.id, issuedTo);
   };
 
   const handleRestock = (e: React.FormEvent) => {
@@ -137,11 +179,18 @@ export function HospitalPharmacyPage() {
         }
       />
 
-      {!perms.canManagePharmacy ? (
+      {!canIssueDispensary ? (
         <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-md bg-slate-100 border border-slate-200 text-xs text-slate-700">
           <Lock className="w-4 h-4 text-slate-500 shrink-0" />
           <span>
-            <strong>View-only mode:</strong> Only Pharmacists and Hospital Administrators can dispense prescriptions, restock inventory, or add medications.
+            <strong>View-only mode:</strong> Only Pharmacists, Lab Scientists, and Hospital Administrators can verify payment receipts and issue dispensary orders.
+          </span>
+        </div>
+      ) : activeRole === 'lab_scientist' ? (
+        <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+          <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+          <span>
+            <strong>Dispensary Receipt Gate active:</strong> Verify the green <strong>PAID (Receipt #...)</strong> badge before releasing drugs to the patient or receptionist. Unpaid orders are locked.
           </span>
         </div>
       ) : null}
@@ -162,10 +211,10 @@ export function HospitalPharmacyPage() {
             onChange={setTab}
             items={[
               { id: 'queue', label: 'Dispensing Queue', count: pendingRx.length },
-              { id: 'inventory', label: 'Drug Inventory', count: activeData.medications.length },
+              { id: 'inventory', label: 'Drug Inventory', count: canViewInventory ? activeData.medications.length : undefined },
             ]}
           />
-          {tab === 'inventory' ? (
+          {tab === 'inventory' && canViewInventory ? (
             <div className="relative w-full sm:w-64 py-2">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -191,11 +240,30 @@ export function HospitalPharmacyPage() {
               {activeData.prescriptions.map((rx) => {
                 const patient = activeData.patients.find((p) => p.id === rx.patientId);
                 const totalEstimate = rx.items.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
+                const { isPaid, linkedInvoice, receiptRef } = getRxPaymentState(rx);
+                const isIssued = rx.status === 'dispensed' || rx.status === 'issued_to_receptionist';
+
                 return (
                   <div key={rx.id} className="p-5 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                     <div className="space-y-2 flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                         <span className="font-mono text-sm font-semibold text-[#0F172A]">{rx.rxNumber}</span>
+                        {isPaid ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded">
+                            <ShieldCheck className="w-3 h-3" />
+                            PAID {receiptRef ? `(Receipt #${receiptRef})` : ''}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-800 bg-red-50 border border-red-300 px-2 py-0.5 rounded">
+                            <Lock className="w-3 h-3" />
+                            UNPAID — DO NOT ISSUE
+                          </span>
+                        )}
+                        {rx.source === 'walk_in_pos' ? (
+                          <span className="text-[11px] font-medium text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded">
+                            Walk-In POS
+                          </span>
+                        ) : null}
                         <span className="text-sm font-medium text-slate-800">
                           {patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient'}
                         </span>
@@ -227,28 +295,66 @@ export function HospitalPharmacyPage() {
                         })}
                       </ul>
                       {rx.notes ? <p className="text-xs text-slate-500">Note: {rx.notes}</p> : null}
+                      {isIssued ? (
+                        <p className="text-xs text-emerald-800 bg-emerald-50/70 border border-emerald-200 rounded px-2.5 py-1 inline-block">
+                          Issued to <strong>{rx.issuedTo === 'receptionist' ? 'Receptionist' : 'Patient'}</strong> by {rx.issuedBy || rx.dispensedBy || 'Staff'} · {formatDateTime(rx.issuedAt || rx.dispensedAt || rx.prescribedAt)}
+                        </p>
+                      ) : null}
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex flex-col sm:flex-row lg:flex-col items-end gap-2 shrink-0">
                       <div className="text-right">
                         <p className="font-mono text-sm font-semibold text-[#0F172A]">
                           {formatCurrency(totalEstimate, activeData.currency)}
                         </p>
                         <StatusIndicator
-                          status={rx.status === 'dispensed' ? 'active' : 'pending'}
-                          customLabel={rx.status}
+                          status={isIssued ? 'active' : isPaid ? 'active' : 'past_due'}
+                          customLabel={
+                            isIssued
+                              ? rx.status === 'issued_to_receptionist'
+                                ? 'Issued'
+                                : 'Dispensed'
+                              : isPaid
+                              ? 'Ready to Issue'
+                              : 'Locked (Unpaid)'
+                          }
                           compact
                         />
                       </div>
-                      {rx.status === 'pending' && perms.canManagePharmacy ? (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                          onClick={() => handleDispenseClick(rx)}
-                        >
-                          Dispense &amp; Bill
-                        </Button>
+
+                      {rx.status === 'pending' && canIssueDispensary ? (
+                        isPaid ? (
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                              onClick={() => handleIssueClick(rx, 'receptionist')}
+                            >
+                              Issue Drugs to Receptionist / Patient
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {!linkedInvoice && perms.canManagePharmacy ? (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                icon={<Receipt className="w-3.5 h-3.5" />}
+                                onClick={() => sendPrescriptionToCashier(rx.id)}
+                              >
+                                Send to Cashier
+                              </Button>
+                            ) : linkedInvoice ? (
+                              <span className="text-[11px] font-mono text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded">
+                                Awaiting {linkedInvoice.invoiceNumber}
+                              </span>
+                            ) : null}
+                            <Button size="sm" variant="secondary" disabled icon={<Lock className="w-3.5 h-3.5" />}>
+                              Payment Required
+                            </Button>
+                          </div>
+                        )
                       ) : null}
                     </div>
                   </div>
@@ -256,6 +362,18 @@ export function HospitalPharmacyPage() {
               })}
             </div>
           )
+        ) : !canViewInventory ? (
+          <div className="p-10 text-center space-y-2.5">
+            <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 text-red-700 flex items-center justify-center mx-auto">
+              <EyeOff className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-semibold text-[#0F172A]">
+              Inventory visibility restricted by Hospital Administrator
+            </p>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              The Hospital Administrator has disabled inventory and price list visibility for your role.
+            </p>
+          </div>
         ) : filteredMeds.length === 0 ? (
           <EmptyState
             icon={<Pill className="w-5 h-5" />}
@@ -402,6 +520,7 @@ export function HospitalPharmacyPage() {
                 <option>Injection</option>
                 <option>Inhaler</option>
                 <option>IV Fluid</option>
+                <option>Consumable</option>
               </select>
             </FormField>
             <FormField label="Strength" htmlFor="md-str">
@@ -452,9 +571,9 @@ export function HospitalPharmacyPage() {
               disabled={!overrideChecked}
               onClick={() => {
                 if (!allergyReviewTarget) return;
-                const id = allergyReviewTarget.rx.id;
+                const { rx, issuedTo } = allergyReviewTarget;
                 setAllergyReviewTarget(null);
-                executeDispense(id);
+                executeIssue(rx.id, issuedTo);
               }}
             >
               Confirm Override &amp; Dispense

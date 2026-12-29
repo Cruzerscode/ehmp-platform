@@ -1,16 +1,22 @@
 {
   "id": "/",
-  "name": "EHMP Enterprise Hospital Platform",
-  "short_name": "EHMP Health",
-  "description": "Offline-resilient multi-tenant Hospital Management Platform for clinical care, laboratory, radiology, pharmacy, maternity, theater, and NHIA/HMO billing in Nigeria.",
+  "name": "Motiv8X Technology — Enterprise Health Infrastructure",
+  "short_name": "Motiv8X",
+  "description": "Offline-resilient multi-tenant Enterprise Health Infrastructure by Motiv8X Technology for clinical care, laboratory, radiology, pharmacy, maternity, theater, POS, and NHIA/HMO billing.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#0B1628",
-  "background_color": "#F5F7FA",
+  "theme_color": "#0B0D10",
+  "background_color": "#F8FAFC",
   "categories": ["medical", "business", "productivity"],
   "icons": [
+    {
+      "src": "/motiv8x-logo-light.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/pwa-192x192.png",
       "sizes": "192x192",

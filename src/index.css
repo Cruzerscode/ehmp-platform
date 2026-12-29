@@ -3,16 +3,29 @@
 @theme {
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-sans: "Public Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-navy-950: #08101E;
-  --color-navy-900: #0B1628;
-  --color-navy-800: #13223B;
-  --color-navy-700: #1C3152;
-  --color-navy-600: #29456E;
-  --color-accent: #1D4ED8;
-  --color-accent-hover: #1E40AF;
-  --color-canvas: #F5F7FA;
+  /* Motiv8X Obsidian & Crimson Brand Palette */
+  --color-obsidian-950: #0B0D10;
+  --color-obsidian-900: #14171D;
+  --color-obsidian-800: #1E222A;
+  --color-obsidian-700: #2B313C;
+  --color-obsidian-600: #3E4656;
+
+  --color-crimson: #E52421;
+  --color-crimson-hover: #C81D1A;
+  --color-crimson-deep: #A61513;
+
+  /* Legacy alias mappings kept for backward compatibility */
+  --color-navy-950: #0B0D10;
+  --color-navy-900: #14171D;
+  --color-navy-800: #1E222A;
+  --color-navy-700: #2B313C;
+  --color-navy-600: #3E4656;
+  --color-accent: #E52421;
+  --color-accent-hover: #C81D1A;
+
+  --color-canvas: #F8FAFC;
   --color-surface: #FFFFFF;
   --color-border-hairline: #E2E8F0;
 }
@@ -22,7 +35,7 @@
   body {
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
-    color: #0F172A;
+    color: #14171D;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
@@ -39,7 +52,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #1D4ED8;
+    outline: 2px solid #E52421;
     outline-offset: 2px;
   }
 
@@ -47,6 +60,32 @@
   [role="button"] {
     cursor: pointer;
   }
+}
+
+/* Atmospheric Motiv8X Obsidian-Crimson Brand Surfaces */
+.motiv8x-obsidian-hero {
+  background-color: #0B0D10;
+  background-image:
+    radial-gradient(circle at top right, rgba(229, 36, 33, 0.24), transparent 58%),
+    radial-gradient(circle at bottom left, rgba(229, 36, 33, 0.08), transparent 52%);
+}
+
+.motiv8x-sidebar-surface {
+  background-color: #0B0D10;
+  background-image:
+    radial-gradient(circle at 95% 4%, rgba(229, 36, 33, 0.18), transparent 34%),
+    linear-gradient(180deg, rgba(20, 23, 29, 0.6) 0%, rgba(11, 13, 16, 0) 40%);
+}
+
+.motiv8x-grid-pattern {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.motiv8x-crimson-glow {
+  box-shadow: 0 8px 24px -8px rgba(229, 36, 33, 0.32);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -80,11 +119,11 @@
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(255, 255, 255, 0.28);
 }
 
 /* Print-ready clinical & financial documents */
@@ -96,7 +135,7 @@
 
   body {
     background: #FFFFFF !important;
-    color: #0F172A !important;
+    color: #14171D !important;
   }
 
   body * {

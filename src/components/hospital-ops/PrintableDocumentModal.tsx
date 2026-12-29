@@ -115,6 +115,7 @@ export function ReceiptPrintModal({
   invoice,
   patient,
   currency,
+  stampText,
 }: {
   open: boolean;
   onClose: () => void;
@@ -122,9 +123,14 @@ export function ReceiptPrintModal({
   invoice: BillingInvoice | null;
   patient: HospitalPatient | undefined;
   currency: string;
+  stampText?: string;
 }) {
   if (!invoice) return null;
   const lastPayment = invoice.payments[invoice.payments.length - 1];
+  const hasPharmacyItems = invoice.items.some((item) => item.category === 'Pharmacy');
+  const resolvedStamp =
+    stampText ||
+    (invoice.status === 'paid' && hasPharmacyItems ? 'PAID — PRESENT AT DISPENSARY' : undefined);
 
   return (
     <PrintModalShell
@@ -133,6 +139,17 @@ export function ReceiptPrintModal({
       title={`Official Payment Receipt — ${invoice.invoiceNumber}`}
       hospital={hospital}
     >
+      {resolvedStamp ? (
+        <div className="mb-5 px-4 py-2.5 rounded-md border-2 border-emerald-700 bg-emerald-50 text-emerald-900 flex items-center justify-between gap-3">
+          <span className="text-sm font-bold tracking-wider uppercase">{resolvedStamp}</span>
+          {lastPayment ? (
+            <span className="font-mono text-xs font-semibold">
+              Receipt #{lastPayment.receiptNumber}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
           <p className="text-[11px] uppercase tracking-wider font-semibold text-slate-500">

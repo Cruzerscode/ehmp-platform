@@ -5,11 +5,11 @@ import {
 } from '../types/ehmp';
 
 export const ADMIN_PROFILE = {
-  name: 'Dr. Catherine Reid',
-  email: 'c.reid@ehmp.ng',
+  name: 'Bello Timothy',
+  email: 'bello.timothy@motiv8x.com',
   role: 'Super Administrator',
-  title: 'VP, Platform Operations',
-  avatarUrl: '/src/assets/images/admin_profile_avatar_1798460423681.jpg',
+  title: 'Super Administrator',
+  avatarUrl: '/bello-timothy-avatar.jpg',
 };
 
 export const HOSPITAL_TYPES = [
@@ -326,6 +326,7 @@ export function createInitialSeedState(): EHMPState {
         email: ADMIN_PROFILE.email,
         role: 'Super Administrator',
         department: 'Platform Operations',
+        avatarUrl: ADMIN_PROFILE.avatarUrl,
         status: 'active',
         mfaEnabled: true,
         lastActive: nowIso,
@@ -335,9 +336,9 @@ export function createInitialSeedState(): EHMPState {
     activityLogs: [],
     alerts: [],
     settings: {
-      platformName: 'EHMP Control Centre',
-      operatorOrganization: 'EHMP Healthcare Systems Nigeria Ltd.',
-      supportEmail: 'platform-ops@ehmp.ng',
+      platformName: 'Motiv8X Technology',
+      operatorOrganization: 'Motiv8X Technology Ltd.',
+      supportEmail: 'ops@motiv8x.com',
       defaultCurrency: 'NGN',
       defaultTimezone: 'Africa/Lagos',
       defaultTrialDays: 21,

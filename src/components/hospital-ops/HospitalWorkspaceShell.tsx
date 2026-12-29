@@ -16,7 +16,9 @@ import {
   ScanLine,
   Scissors,
   ShieldCheck,
+  Siren,
   Stethoscope,
+  Tags,
   UserCog,
   Users,
   X,
@@ -27,6 +29,7 @@ import { ROLE_PERMISSIONS } from '../../services/clinicalSafety';
 import { getContrastText, isValidHexColor } from '../../services/formatters';
 import { HospitalNavPage, HospitalStaffRole } from '../../types/hospitalOps';
 import { HospitalMark } from '../ui/HospitalMark';
+import { Motiv8XLogo } from '../ui/Motiv8XLogo';
 import { ToastContainer } from '../ui/ToastContainer';
 import { NetworkSyncStatusPill } from '../ui/NetworkSyncStatusPill';
 import { HospitalGlobalSearch } from './HospitalGlobalSearch';
@@ -56,6 +59,12 @@ export const HOSPITAL_NAV_ITEMS: Array<{
     allowedRoles: ['hospital_admin', 'doctor', 'nurse', 'receptionist_cashier'],
   },
   {
+    id: 'emergency',
+    label: 'Emergency Cases',
+    Icon: Siren,
+    allowedRoles: ['hospital_admin', 'doctor', 'nurse', 'receptionist_cashier'],
+  },
+  {
     id: 'clinical',
     label: 'Clinical EMR',
     Icon: Stethoscope,
@@ -75,9 +84,9 @@ export const HOSPITAL_NAV_ITEMS: Array<{
   },
   {
     id: 'pharmacy',
-    label: 'Pharmacy',
+    label: 'Pharmacy & Dispensary',
     Icon: Pill,
-    allowedRoles: ['hospital_admin', 'doctor', 'pharmacist'],
+    allowedRoles: ['hospital_admin', 'doctor', 'nurse', 'pharmacist', 'lab_scientist', 'receptionist_cashier'],
   },
   {
     id: 'antenatal',
@@ -102,6 +111,12 @@ export const HOSPITAL_NAV_ITEMS: Array<{
     label: 'Billing & HMO',
     Icon: Receipt,
     allowedRoles: ['hospital_admin', 'doctor', 'receptionist_cashier'],
+  },
+  {
+    id: 'catalog',
+    label: 'Catalog & Prices',
+    Icon: Tags,
+    allowedRoles: ['hospital_admin'],
   },
   {
     id: 'staff',
@@ -130,10 +145,11 @@ export function HospitalWorkspaceShell({ children }: { children: React.ReactNode
 
   const pendingCounts = useMemo(() => {
     if (!activeData) {
-      return { appointments: 0, lab: 0, radiology: 0, pharmacy: 0, antenatal: 0, theater: 0, billing: 0 };
+      return { appointments: 0, emergency: 0, lab: 0, radiology: 0, pharmacy: 0, antenatal: 0, theater: 0, billing: 0 };
     }
     return {
       appointments: activeData.appointments.filter((a) => a.status !== 'completed').length,
+      emergency: (activeData.emergencyCases ?? []).filter((e) => e.status === 'active').length,
       lab: activeData.labOrders.filter((l) => l.status !== 'completed').length,
       radiology: (activeData.radiologyOrders ?? []).filter((r) => r.status !== 'reported').length,
       pharmacy: activeData.prescriptions.filter((p) => p.status === 'pending').length,
@@ -147,13 +163,13 @@ export function HospitalWorkspaceShell({ children }: { children: React.ReactNode
 
   const primary = isValidHexColor(activeHospital.branding.primaryColor)
     ? activeHospital.branding.primaryColor
-    : '#0B1628';
+    : '#0B0D10';
   const secondary = isValidHexColor(activeHospital.branding.secondaryColor)
     ? activeHospital.branding.secondaryColor
-    : '#1C3152';
+    : '#14171D';
   const accent = isValidHexColor(activeHospital.branding.accentColor)
     ? activeHospital.branding.accentColor
-    : '#1D4ED8';
+    : '#E52421';
   const primaryText = getContrastText(primary);
   const accentText = getContrastText(accent);
   const displayName = activeHospital.branding.displayName || activeHospital.name;
@@ -188,12 +204,18 @@ export function HospitalWorkspaceShell({ children }: { children: React.ReactNode
             className="flex items-center gap-3 text-left min-w-0"
             title={displayName}
           >
-            <HospitalMark
-              name={displayName}
-              logoDataUrl={activeHospital.branding.logoDataUrl}
-              primaryColor={secondary}
-              size="sm"
-            />
+            {activeHospital.branding.logoDataUrl ? (
+              <HospitalMark
+                name={displayName}
+                logoDataUrl={activeHospital.branding.logoDataUrl}
+                primaryColor={secondary}
+                size="sm"
+              />
+            ) : (
+              <span className="w-8 h-8 rounded-lg bg-white/[0.08] border border-white/[0.1] flex items-center justify-center shrink-0">
+                <Motiv8XLogo variant={primaryText === '#FFFFFF' ? 'dark' : 'light'} size={18} />
+              </span>
+            )}
             {!isCollapsed ? (
               <span className="min-w-0">
                 <span className="block text-[14px] font-semibold font-display leading-tight truncate">
@@ -225,6 +247,8 @@ export function HospitalWorkspaceShell({ children }: { children: React.ReactNode
             const badgeCount =
               id === 'appointments'
                 ? pendingCounts.appointments
+                : id === 'emergency'
+                ? pendingCounts.emergency
                 : id === 'lab'
                 ? pendingCounts.lab
                 : id === 'radiology'

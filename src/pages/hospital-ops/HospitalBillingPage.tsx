@@ -1,15 +1,36 @@
 import React, { useMemo, useState } from 'react';
-import { CreditCard, Download, Lock, Plus, Receipt, ShieldCheck } from 'lucide-react';
+import {
+  CreditCard,
+  Download,
+  EyeOff,
+  Lock,
+  Minus,
+  Plus,
+  Receipt,
+  Search,
+  ShieldCheck,
+  ShoppingCart,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
 import { ROLE_PERMISSIONS } from '../../services/clinicalSafety';
-import { downloadCsv, formatCurrency } from '../../services/formatters';
-import { BillingInvoice, InvoiceLineItem, PaymentMethod } from '../../types/hospitalOps';
+import { NIGERIAN_HMO_PROVIDERS } from '../../services/hospitalOpsStorage';
+import { downloadCsv, formatCurrency, formatDate, formatDateTime } from '../../services/formatters';
+import {
+  BillingInvoice,
+  HospitalPatient,
+  InsuranceProvider,
+  InvoiceLineItem,
+  PaymentMethod,
+} from '../../types/hospitalOps';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { FormField, inputClassName } from '../../components/ui/FormField';
 import { Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
+import { Tabs } from '../../components/ui/Tabs';
 import { ReceiptPrintModal } from '../../components/hospital-ops/PrintableDocumentModal';
 
 export function HospitalBillingPage() {
@@ -20,8 +41,10 @@ export function HospitalBillingPage() {
     collectInvoicePayment,
     updateInvoiceHmo,
     addManualCharge,
+    createWalkInDrugSale,
   } = useHospitalOps();
   const perms = ROLE_PERMISSIONS[activeRole];
+  const [pageTab, setPageTab] = useState<'invoices' | 'pos' | 'inventory' | 'shift_log'>('invoices');
   const [statusFilter, setStatusFilter] = useState<'all' | BillingInvoice['status']>('all');
 
   const [payTarget, setPayTarget] = useState<BillingInvoice | null>(null);
@@ -38,10 +61,30 @@ export function HospitalBillingPage() {
   const [chargePrice, setChargePrice] = useState('');
 
   const [receiptInvoiceId, setReceiptInvoiceId] = useState<string | null>(null);
+  const [receiptStampText, setReceiptStampText] = useState<string | undefined>(undefined);
 
   const [hmoTarget, setHmoTarget] = useState<BillingInvoice | null>(null);
   const [hmoAuthCode, setHmoAuthCode] = useState('');
   const [hmoPercent, setHmoPercent] = useState('90');
+
+  // Walk-In Drug Sale / POS State
+  const [posPatientMode, setPosPatientMode] = useState<'existing' | 'new'>('existing');
+  const [posPatientSearch, setPosPatientSearch] = useState('');
+  const [posPatientId, setPosPatientId] = useState('');
+  const [newPtFirst, setNewPtFirst] = useState('');
+  const [newPtLast, setNewPtLast] = useState('');
+  const [newPtGender, setNewPtGender] = useState<HospitalPatient['gender']>('Female');
+  const [newPtPhone, setNewPtPhone] = useState('');
+  const [newPtDob, setNewPtDob] = useState('1995-01-01');
+  const [newPtHmo, setNewPtHmo] = useState<InsuranceProvider>('Self-Pay');
+  const [posMedSearch, setPosMedSearch] = useState('');
+  const [posCart, setPosCart] = useState<Array<{ medicationId: string; quantity: number }>>([]);
+  const [posPayMethod, setPosPayMethod] = useState<PaymentMethod>('Cash');
+  const [posRefNote, setPosRefNote] = useState('');
+  const [posError, setPosError] = useState<string | null>(null);
+
+  // Live Inventory Search Tab
+  const [invSearch, setInvSearch] = useState('');
 
   const summary = useMemo(() => {
     const invoices = activeData?.invoices ?? [];
@@ -64,6 +107,45 @@ export function HospitalBillingPage() {
     () => (activeData?.invoices ?? []).find((i) => i.id === receiptInvoiceId) ?? null,
     [activeData, receiptInvoiceId]
   );
+
+  const posFilteredPatients = useMemo(() => {
+    const pts = activeData?.patients ?? [];
+    const q = posPatientSearch.trim().toLowerCase();
+    if (!q) return pts;
+    return pts.filter(
+      (p) =>
+        `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) ||
+        p.mrn.toLowerCase().includes(q) ||
+        p.phone.toLowerCase().includes(q)
+    );
+  }, [activeData, posPatientSearch]);
+
+  const posFilteredMeds = useMemo(() => {
+    const meds = activeData?.medications ?? [];
+    const q = posMedSearch.trim().toLowerCase();
+    if (!q) return meds;
+    return meds.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.genericName.toLowerCase().includes(q) ||
+        m.sku.toLowerCase().includes(q) ||
+        m.category.toLowerCase().includes(q)
+    );
+  }, [activeData, posMedSearch]);
+
+  const liveFilteredMeds = useMemo(() => {
+    const meds = activeData?.medications ?? [];
+    const q = invSearch.trim().toLowerCase();
+    if (!q) return meds;
+    return meds.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.genericName.toLowerCase().includes(q) ||
+        m.sku.toLowerCase().includes(q) ||
+        m.category.toLowerCase().includes(q) ||
+        m.dosageForm.toLowerCase().includes(q)
+    );
+  }, [activeData, invSearch]);
 
   if (!activeHospital || !activeData) return null;
 
@@ -128,7 +210,84 @@ export function HospitalBillingPage() {
     }
     const id = payTarget.id;
     setPayTarget(null);
+    setReceiptStampText(undefined);
     setReceiptInvoiceId(id);
+  };
+
+  const canViewInventory = (activeData.inventoryVisibleRoles ?? ['hospital_admin']).includes(activeRole);
+  const canUsePos = activeRole === 'hospital_admin' || activeRole === 'receptionist_cashier';
+  const posShiftLogs = activeData.posShiftLogs ?? [];
+
+  const posCartTotal = posCart.reduce((sum, line) => {
+    const med = activeData.medications.find((m) => m.id === line.medicationId);
+    return sum + (med ? med.unitPrice * line.quantity : 0);
+  }, 0);
+
+  const addToPosCart = (medicationId: string) => {
+    const med = activeData.medications.find((m) => m.id === medicationId);
+    if (!med || med.stockQuantity <= 0) return;
+    setPosError(null);
+    setPosCart((prev) => {
+      const existing = prev.find((item) => item.medicationId === medicationId);
+      if (existing) {
+        if (existing.quantity >= med.stockQuantity) return prev;
+        return prev.map((item) =>
+          item.medicationId === medicationId ? { ...item, quantity: item.quantity + 1 } : item
+        );
+      }
+      return [...prev, { medicationId, quantity: 1 }];
+    });
+  };
+
+  const updateCartQty = (medicationId: string, nextQty: number) => {
+    const med = activeData.medications.find((m) => m.id === medicationId);
+    if (!med) return;
+    if (nextQty <= 0) {
+      setPosCart((prev) => prev.filter((item) => item.medicationId !== medicationId));
+      return;
+    }
+    const clamped = Math.min(nextQty, med.stockQuantity);
+    setPosCart((prev) =>
+      prev.map((item) => (item.medicationId === medicationId ? { ...item, quantity: clamped } : item))
+    );
+  };
+
+  const handleCompletePosSale = () => {
+    setPosError(null);
+    if (posCart.length === 0) {
+      setPosError('Add at least one drug or consumable to the POS cart.');
+      return;
+    }
+    const res = createWalkInDrugSale({
+      patientId: posPatientMode === 'existing' ? posPatientId : undefined,
+      newPatient:
+        posPatientMode === 'new'
+          ? {
+              firstName: newPtFirst,
+              lastName: newPtLast,
+              gender: newPtGender,
+              phone: newPtPhone,
+              dateOfBirth: newPtDob,
+              insuranceProvider: newPtHmo,
+            }
+          : undefined,
+      items: posCart,
+      paymentMethod: posPayMethod,
+      referenceNote: posRefNote,
+    });
+    if (!res.ok) {
+      setPosError(res.error ?? 'Could not complete walk-in sale.');
+      return;
+    }
+    setPosCart([]);
+    setPosRefNote('');
+    setNewPtFirst('');
+    setNewPtLast('');
+    setNewPtPhone('');
+    if (res.invoiceId) {
+      setReceiptStampText('PAID — PRESENT AT DISPENSARY');
+      setReceiptInvoiceId(res.invoiceId);
+    }
   };
 
   const handleAddCharge = (e: React.FormEvent) => {
@@ -222,27 +381,42 @@ export function HospitalBillingPage() {
         ))}
       </div>
 
-      {/* Invoices Table */}
+      {/* Navigation Tabs */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md">
-            {(['all', 'unpaid', 'partially_paid', 'paid'] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setStatusFilter(s)}
-                className={`px-3 py-1.5 text-xs font-medium rounded capitalize transition-colors whitespace-nowrap ${
-                  statusFilter === s ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-600'
-                }`}
-              >
-                {s.replace(/_/g, ' ')}
-              </button>
-            ))}
-          </div>
-          <span className="text-xs text-slate-500 font-mono tabular-nums">
-            {filtered.length} invoices
-          </span>
+        <div className="px-5 pt-2 border-b border-slate-200">
+          <Tabs
+            activeId={pageTab}
+            onChange={setPageTab}
+            items={[
+              { id: 'invoices', label: 'Invoices & HMO', count: activeData.invoices.length },
+              { id: 'pos', label: 'Walk-In Drug Sale / POS', count: posCart.reduce((s, i) => s + i.quantity, 0) },
+              { id: 'inventory', label: 'Live Inventory & Prices', count: canViewInventory ? activeData.medications.length : undefined },
+              { id: 'shift_log', label: 'POS Shift Log', count: posShiftLogs.length },
+            ]}
+          />
         </div>
+
+        {pageTab === 'invoices' ? (
+          <>
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+                {(['all', 'unpaid', 'partially_paid', 'paid'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setStatusFilter(s)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded capitalize transition-colors whitespace-nowrap ${
+                      statusFilter === s ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-600'
+                    }`}
+                  >
+                    {s.replace(/_/g, ' ')}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-slate-500 font-mono tabular-nums">
+                {filtered.length} invoices
+              </span>
+            </div>
 
         {filtered.length === 0 ? (
           <EmptyState
@@ -346,7 +520,10 @@ export function HospitalBillingPage() {
                         ) : null}
                         <button
                           type="button"
-                          onClick={() => setReceiptInvoiceId(inv.id)}
+                          onClick={() => {
+                            setReceiptStampText(undefined);
+                            setReceiptInvoiceId(inv.id);
+                          }}
                           className="text-xs font-medium text-slate-700 hover:underline"
                         >
                           Receipt
@@ -369,6 +546,474 @@ export function HospitalBillingPage() {
             </table>
           </div>
         )}
+          </>
+        ) : null}
+
+        {/* WALK-IN DRUG SALE / POS TAB */}
+        {pageTab === 'pos' ? (
+          !canUsePos ? (
+            <div className="p-8 text-center space-y-2">
+              <Lock className="w-6 h-6 text-slate-400 mx-auto" />
+              <p className="text-sm font-semibold text-[#0F172A]">Cashier / Reception Access Only</p>
+              <p className="text-xs text-slate-500">
+                Only Reception / Cashier and Hospital Administrators can process walk-in drug sales and issue POS payment receipts.
+              </p>
+            </div>
+          ) : !canViewInventory ? (
+            <div className="p-10 text-center space-y-2.5">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 text-red-700 flex items-center justify-center mx-auto">
+                <EyeOff className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-semibold text-[#0F172A]">
+                Inventory visibility restricted by Hospital Administrator
+              </p>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Ask your Hospital Administrator to enable inventory and price list visibility for your role in Catalog &amp; Prices.
+              </p>
+            </div>
+          ) : (
+            <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Left: Patient Selection & Live Stock Search */}
+              <div className="lg:col-span-7 space-y-5">
+                {/* Patient Card */}
+                <div className="border border-slate-200 rounded-lg p-4 space-y-3 bg-slate-50/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                      1. Select or Quick-Register Patient
+                    </h3>
+                    <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 rounded-md">
+                      <button
+                        type="button"
+                        onClick={() => setPosPatientMode('existing')}
+                        className={`px-2.5 py-1 text-xs font-medium rounded ${
+                          posPatientMode === 'existing' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-600'
+                        }`}
+                      >
+                        Existing Patient
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPosPatientMode('new')}
+                        className={`px-2.5 py-1 text-xs font-medium rounded inline-flex items-center gap-1 ${
+                          posPatientMode === 'new' ? 'bg-white text-[#0F172A] shadow-sm' : 'text-slate-600'
+                        }`}
+                      >
+                        <UserPlus className="w-3 h-3" />
+                        Quick-Register
+                      </button>
+                    </div>
+                  </div>
+
+                  {posPatientMode === 'existing' ? (
+                    <div className="space-y-2">
+                      <input
+                        type="search"
+                        value={posPatientSearch}
+                        onChange={(e) => setPosPatientSearch(e.target.value)}
+                        placeholder="Search by patient name, MRN, or phone..."
+                        className={inputClassName}
+                      />
+                      <select
+                        value={posPatientId}
+                        onChange={(e) => setPosPatientId(e.target.value)}
+                        className={inputClassName}
+                      >
+                        <option value="">Choose existing patient...</option>
+                        {posFilteredPatients.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.firstName} {p.lastName} — {p.mrn} ({p.insuranceProvider})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <FormField label="First Name" htmlFor="pos-fn" required>
+                        <input
+                          id="pos-fn"
+                          type="text"
+                          value={newPtFirst}
+                          onChange={(e) => setNewPtFirst(e.target.value)}
+                          placeholder="Chinedu"
+                          className={inputClassName}
+                        />
+                      </FormField>
+                      <FormField label="Last Name" htmlFor="pos-ln" required>
+                        <input
+                          id="pos-ln"
+                          type="text"
+                          value={newPtLast}
+                          onChange={(e) => setNewPtLast(e.target.value)}
+                          placeholder="Okafor"
+                          className={inputClassName}
+                        />
+                      </FormField>
+                      <FormField label="Phone" htmlFor="pos-ph" required>
+                        <input
+                          id="pos-ph"
+                          type="tel"
+                          value={newPtPhone}
+                          onChange={(e) => setNewPtPhone(e.target.value)}
+                          placeholder="0803 000 0000"
+                          className={inputClassName}
+                        />
+                      </FormField>
+                      <FormField label="Gender" htmlFor="pos-gd">
+                        <select
+                          id="pos-gd"
+                          value={newPtGender}
+                          onChange={(e) => setNewPtGender(e.target.value as HospitalPatient['gender'])}
+                          className={inputClassName}
+                        >
+                          <option value="Female">Female</option>
+                          <option value="Male">Male</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </FormField>
+                      <FormField label="Date of Birth" htmlFor="pos-dob">
+                        <input
+                          id="pos-dob"
+                          type="date"
+                          value={newPtDob}
+                          onChange={(e) => setNewPtDob(e.target.value)}
+                          className={inputClassName}
+                        />
+                      </FormField>
+                      <FormField label="Payer / HMO" htmlFor="pos-hmo">
+                        <select
+                          id="pos-hmo"
+                          value={newPtHmo}
+                          onChange={(e) => setNewPtHmo(e.target.value as InsuranceProvider)}
+                          className={inputClassName}
+                        >
+                          {NIGERIAN_HMO_PROVIDERS.map((h) => (
+                            <option key={h} value={h}>
+                              {h}
+                            </option>
+                          ))}
+                        </select>
+                      </FormField>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Inventory Search */}
+                <div className="space-y-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                    2. Add Drugs / Consumables to Cart
+                  </h3>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="search"
+                      value={posMedSearch}
+                      onChange={(e) => setPosMedSearch(e.target.value)}
+                      placeholder="Search live inventory by drug name, consumable, or SKU..."
+                      className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  {posFilteredMeds.length === 0 ? (
+                    <div className="border border-dashed border-slate-300 rounded-md p-6 text-center text-xs text-slate-500">
+                      No matching inventory items. Ask Hospital Admin to stock drugs or consumables in Catalog &amp; Prices.
+                    </div>
+                  ) : (
+                    <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                      {posFilteredMeds.map((med) => {
+                        const outOfStock = med.stockQuantity <= 0;
+                        return (
+                          <div
+                            key={med.id}
+                            className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-[#0F172A] truncate">
+                                {med.name} <span className="font-normal text-slate-500">{med.strength}</span>
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                <span className="font-mono">{med.sku}</span> · {med.dosageForm} ·{' '}
+                                <span className={outOfStock ? 'text-red-600 font-semibold' : ''}>
+                                  {med.stockQuantity} in stock
+                                </span>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              <span className="font-mono text-sm font-semibold text-[#0F172A] tabular-nums">
+                                {formatCurrency(med.unitPrice, currency)}
+                              </span>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={outOfStock}
+                                icon={<Plus className="w-3.5 h-3.5" />}
+                                onClick={() => addToPosCart(med.id)}
+                              >
+                                Add
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right: POS Cart & Checkout */}
+              <div className="lg:col-span-5">
+                <div className="border border-slate-200 rounded-lg p-5 space-y-4 bg-white sticky top-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-[#0F172A] inline-flex items-center gap-2">
+                      <ShoppingCart className="w-4 h-4 text-slate-600" />
+                      Walk-In Sale Cart
+                    </h3>
+                    <span className="font-mono text-xs text-slate-500">
+                      {posCart.reduce((s, i) => s + i.quantity, 0)} unit(s)
+                    </span>
+                  </div>
+
+                  {posCart.length === 0 ? (
+                    <div className="border border-dashed border-slate-200 rounded-md py-8 text-center text-xs text-slate-500">
+                      Cart is empty. Select drugs or consumables from inventory on the left.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-md max-h-64 overflow-y-auto">
+                      {posCart.map((line) => {
+                        const med = activeData.medications.find((m) => m.id === line.medicationId);
+                        if (!med) return null;
+                        return (
+                          <div key={line.medicationId} className="p-3 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-[#0F172A] truncate">
+                                {med.name} {med.strength}
+                              </p>
+                              <p className="font-mono text-[11px] text-slate-500">
+                                {formatCurrency(med.unitPrice, currency)} each · {med.stockQuantity} avail
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => updateCartQty(line.medicationId, line.quantity - 1)}
+                                className="p-1 rounded border border-slate-200 hover:bg-slate-100"
+                                aria-label="Decrease quantity"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="w-7 text-center font-mono text-xs font-semibold tabular-nums">
+                                {line.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateCartQty(line.medicationId, line.quantity + 1)}
+                                className="p-1 rounded border border-slate-200 hover:bg-slate-100"
+                                aria-label="Increase quantity"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateCartQty(line.medicationId, 0)}
+                                className="p-1 text-slate-400 hover:text-red-600 ml-1"
+                                aria-label="Remove item"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
+                    <span className="text-sm font-medium text-slate-700">Total Payable</span>
+                    <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
+                      {formatCurrency(posCartTotal, currency)}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    <FormField label="Payment Method" htmlFor="pos-method" required>
+                      <select
+                        id="pos-method"
+                        value={posPayMethod}
+                        onChange={(e) => setPosPayMethod(e.target.value as PaymentMethod)}
+                        className={inputClassName}
+                      >
+                        <option value="Cash">Cash</option>
+                        <option value="POS Card">POS Card</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="HMO Coverage">HMO Coverage</option>
+                      </select>
+                    </FormField>
+                    <FormField label="Reference / Note (optional)" htmlFor="pos-ref">
+                      <input
+                        id="pos-ref"
+                        type="text"
+                        value={posRefNote}
+                        onChange={(e) => setPosRefNote(e.target.value)}
+                        placeholder="POS slip or transfer ref..."
+                        className={inputClassName}
+                      />
+                    </FormField>
+                  </div>
+
+                  {posError ? (
+                    <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+                      {posError}
+                    </p>
+                  ) : null}
+
+                  <Button
+                    variant="primary"
+                    className="w-full justify-center"
+                    icon={<Receipt className="w-4 h-4" />}
+                    onClick={handleCompletePosSale}
+                    disabled={posCart.length === 0}
+                  >
+                    Complete Payment &amp; Print Receipt
+                  </Button>
+                  <p className="text-[11px] text-slate-500 text-center">
+                    Generates a Paid Drug Order stamped <strong>PAID — PRESENT AT DISPENSARY</strong>. Stock deducts when Pharmacy/Dispensary verifies receipt and issues drugs.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )
+        ) : null}
+
+        {/* LIVE INVENTORY & PRICES TAB */}
+        {pageTab === 'inventory' ? (
+          !canViewInventory ? (
+            <div className="p-10 text-center space-y-2.5">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 text-red-700 flex items-center justify-center mx-auto">
+                <EyeOff className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-semibold text-[#0F172A]">
+                Inventory visibility restricted by Hospital Administrator
+              </p>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Access to live pharmacy stock quantities and unit prices has been turned off for your role.
+              </p>
+            </div>
+          ) : (
+            <div>
+              <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+                <div className="relative w-full sm:w-80">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={invSearch}
+                    onChange={(e) => setInvSearch(e.target.value)}
+                    placeholder="Search live drugs, consumables, or SKU..."
+                    className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+                <span className="text-xs text-slate-500 font-mono">
+                  {liveFilteredMeds.length} item(s)
+                </span>
+              </div>
+              {liveFilteredMeds.length === 0 ? (
+                <EmptyState
+                  icon={<Receipt className="w-5 h-5" />}
+                  title="No matching inventory items"
+                  description="Try a different search term or ask the Hospital Admin to stock items."
+                />
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50/70 text-[12px] font-medium text-slate-500">
+                        <th className="py-3 px-5">SKU / Item</th>
+                        <th className="py-3 px-3">Form</th>
+                        <th className="py-3 px-3 hidden md:table-cell">Expiry</th>
+                        <th className="py-3 px-3 text-right">In Stock</th>
+                        <th className="py-3 px-5 text-right">Unit Price ({currency})</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-[13.5px]">
+                      {liveFilteredMeds.map((med) => (
+                        <tr key={med.id} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-5">
+                            <p className="font-medium text-[#0F172A]">
+                              {med.name} <span className="font-normal text-slate-500">{med.strength}</span>
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              <span className="font-mono">{med.sku}</span> · {med.genericName}
+                            </p>
+                          </td>
+                          <td className="py-3 px-3 text-xs text-slate-600">{med.dosageForm}</td>
+                          <td className="py-3 px-3 text-xs font-mono text-slate-500 hidden md:table-cell">
+                            {formatDate(med.expiryDate)}
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono text-xs tabular-nums">
+                            <span className={med.stockQuantity <= med.reorderLevel ? 'text-amber-700 font-semibold' : 'text-[#0F172A]'}>
+                              {med.stockQuantity}
+                            </span>
+                          </td>
+                          <td className="py-3 px-5 text-right font-mono text-sm font-semibold tabular-nums text-[#0F172A]">
+                            {formatCurrency(med.unitPrice, currency)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )
+        ) : null}
+
+        {/* POS SHIFT LOG TAB */}
+        {pageTab === 'shift_log' ? (
+          posShiftLogs.length === 0 ? (
+            <EmptyState
+              icon={<ShoppingCart className="w-5 h-5" />}
+              title="No walk-in POS sales logged yet"
+              description="Completed Walk-In Drug Sales appear here with receipt numbers, linked dispensary Rx orders, and payment methods."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-[12px] font-medium text-slate-500">
+                    <th className="py-3 px-5">Receipt / Rx</th>
+                    <th className="py-3 px-3">Patient</th>
+                    <th className="py-3 px-3 hidden md:table-cell">Items</th>
+                    <th className="py-3 px-3 hidden sm:table-cell">Cashier / Time</th>
+                    <th className="py-3 px-3">Method</th>
+                    <th className="py-3 px-5 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-[13px]">
+                  {posShiftLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-5 font-mono text-xs">
+                        <p className="font-semibold text-emerald-800">{log.receiptNumber}</p>
+                        <p className="text-slate-500">{log.rxNumber || log.invoiceNumber}</p>
+                      </td>
+                      <td className="py-3 px-3">
+                        <p className="font-medium text-[#0F172A]">{log.patientName}</p>
+                        <p className="font-mono text-[11px] text-slate-500">{log.mrn}</p>
+                      </td>
+                      <td className="py-3 px-3 text-xs text-slate-600 hidden md:table-cell max-w-xs truncate">
+                        {log.summary}
+                      </td>
+                      <td className="py-3 px-3 text-xs text-slate-600 hidden sm:table-cell">
+                        <p>{log.cashierName}</p>
+                        <p className="text-[11px] text-slate-400">{formatDateTime(log.timestamp)}</p>
+                      </td>
+                      <td className="py-3 px-3 text-xs text-slate-700">{log.method}</td>
+                      <td className="py-3 px-5 text-right font-mono font-semibold tabular-nums text-[#0F172A]">
+                        {formatCurrency(log.amount, currency)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : null}
       </div>
 
       {/* Collect Payment Modal */}
@@ -550,11 +1195,15 @@ export function HospitalBillingPage() {
       {/* Print-Ready Official Receipt Modal */}
       <ReceiptPrintModal
         open={Boolean(receiptInvoice)}
-        onClose={() => setReceiptInvoiceId(null)}
+        onClose={() => {
+          setReceiptInvoiceId(null);
+          setReceiptStampText(undefined);
+        }}
         hospital={activeHospital}
         invoice={receiptInvoice}
         patient={receiptInvoice ? activeData.patients.find((p) => p.id === receiptInvoice.patientId) : undefined}
         currency={currency}
+        stampText={receiptStampText}
       />
     </div>
   );

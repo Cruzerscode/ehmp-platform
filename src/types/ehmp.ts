@@ -174,6 +174,7 @@ export interface PlatformUser {
   email: string;
   role: PlatformRole;
   department: string;
+  avatarUrl?: string | null;
   status: 'active' | 'invited' | 'suspended';
   mfaEnabled: boolean;
   lastActive: string | null;

@@ -23,8 +23,10 @@ import { SubscriptionsPage } from './pages/SubscriptionsPage';
 import { HospitalAntenatalPage } from './pages/hospital-ops/HospitalAntenatalPage';
 import { HospitalAppointmentsPage } from './pages/hospital-ops/HospitalAppointmentsPage';
 import { HospitalBillingPage } from './pages/hospital-ops/HospitalBillingPage';
+import { HospitalCatalogAdminPage } from './pages/hospital-ops/HospitalCatalogAdminPage';
 import { HospitalClinicalPage } from './pages/hospital-ops/HospitalClinicalPage';
 import { HospitalDashboardPage } from './pages/hospital-ops/HospitalDashboardPage';
+import { HospitalEmergencyPage } from './pages/hospital-ops/HospitalEmergencyPage';
 import { HospitalLabPage } from './pages/hospital-ops/HospitalLabPage';
 import { HospitalPatientsPage } from './pages/hospital-ops/HospitalPatientsPage';
 import { HospitalPharmacyPage } from './pages/hospital-ops/HospitalPharmacyPage';
@@ -32,6 +34,7 @@ import { HospitalRadiologyPage } from './pages/hospital-ops/HospitalRadiologyPag
 import { HospitalStaffPage } from './pages/hospital-ops/HospitalStaffPage';
 import { HospitalTheaterPage } from './pages/hospital-ops/HospitalTheaterPage';
 import { HospitalWardsPage } from './pages/hospital-ops/HospitalWardsPage';
+import { PatientProfilePage } from './pages/hospital-ops/PatientProfilePage';
 
 function ControlPlaneRouter() {
   const { activeSection } = useEHMP();
@@ -72,6 +75,10 @@ function HospitalOpsRouter() {
       return <HospitalPatientsPage />;
     case 'appointments':
       return <HospitalAppointmentsPage />;
+    case 'emergency':
+      return <HospitalEmergencyPage />;
+    case 'patient_profile':
+      return <PatientProfilePage />;
     case 'clinical':
       return <HospitalClinicalPage />;
     case 'lab':
@@ -88,6 +95,8 @@ function HospitalOpsRouter() {
       return <HospitalBillingPage />;
     case 'wards':
       return <HospitalWardsPage />;
+    case 'catalog':
+      return <HospitalCatalogAdminPage />;
     case 'staff':
       return <HospitalStaffPage />;
     default:
@@ -132,18 +141,18 @@ function WorkspaceSwitch() {
       if (portalLookupState === 'idle' || portalLookupState === 'checking') {
         return (
           <>
-            <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center p-6">
-              <div className="max-w-sm w-full bg-white border border-slate-200 rounded-lg p-8 text-center space-y-4">
-                <div className="w-11 h-11 rounded-md bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center mx-auto">
+            <div className="min-h-screen motiv8x-obsidian-hero flex items-center justify-center p-6">
+              <div className="max-w-sm w-full bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4 shadow-2xl">
+                <div className="w-11 h-11 rounded-lg bg-red-50 border border-red-200 text-[#E52421] flex items-center justify-center mx-auto">
                   <Loader2 className="w-5 h-5 animate-spin" />
                 </div>
                 <div className="space-y-1">
-                  <h1 className="font-display text-base font-semibold text-[#0F172A]">
+                  <h1 className="font-display text-base font-bold tracking-tight text-[#14171D]">
                     Locating hospital portal...
                   </h1>
                   <p className="text-xs text-slate-500">
                     Verifying tenant access for{' '}
-                    <span className="font-mono text-slate-700">{portalTenantCode ?? ''}</span>
+                    <span className="font-mono text-[#14171D]">{portalTenantCode ?? ''}</span>
                   </p>
                 </div>
               </div>
