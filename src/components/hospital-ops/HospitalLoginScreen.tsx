@@ -13,7 +13,7 @@ import { isValidHexColor } from '../../services/formatters';
 import { ROLE_LABELS } from '../../services/hospitalOpsStorage';
 import { HospitalRecord } from '../../types/ehmp';
 import { HospitalMark } from '../ui/HospitalMark';
-import { Motiv8XLogo } from '../ui/Motiv8XLogo';
+import { Multiv8XLogo } from '../ui/Multiv8XLogo';
 import { NetworkSyncStatusPill } from '../ui/NetworkSyncStatusPill';
 import { ToastContainer } from '../ui/ToastContainer';
 
@@ -68,9 +68,9 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-screen">
         {/* Left Atmospheric Obsidian-Crimson Brand Showcase */}
-        <aside className="lg:col-span-5 motiv8x-obsidian-hero text-white p-8 sm:p-12 lg:p-14 flex flex-col justify-between relative overflow-hidden border-r border-white/[0.08]">
+        <aside className="lg:col-span-5 multiv8x-obsidian-hero text-white p-8 sm:p-12 lg:p-14 flex flex-col justify-between relative overflow-hidden border-r border-white/[0.08]">
           <div
-            className="absolute inset-0 motiv8x-grid-pattern opacity-80 pointer-events-none"
+            className="absolute inset-0 multiv8x-grid-pattern opacity-80 pointer-events-none"
             aria-hidden="true"
           />
 
@@ -85,7 +85,7 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
               />
             ) : (
               <div className="w-12 h-12 rounded-xl bg-white/[0.06] border border-white/[0.1] flex items-center justify-center shrink-0">
-                <Motiv8XLogo variant="dark" size={26} />
+                <Multiv8XLogo variant="dark" size={26} />
               </div>
             )}
             <div className="min-w-0">
@@ -127,11 +127,11 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
             </div>
           </div>
 
-          {/* Powered By Motiv8X Footer */}
+          {/* Powered By Multiv8X Footer */}
           <div className="relative z-10 pt-6 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="inline-flex items-center gap-2 text-xs text-slate-300">
-              <Motiv8XLogo variant="dark" size={16} />
-              <span className="font-medium">Powered by Motiv8X Technology</span>
+              <Multiv8XLogo variant="dark" size={16} />
+              <span className="font-medium">Powered by Multiv8X Technology</span>
             </div>
             <span className="text-xs text-slate-400 truncate">
               {hospital.branding.supportEmail || hospital.email}
@@ -170,7 +170,7 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
                     size="md"
                   />
                 ) : (
-                  <Motiv8XLogo variant="light" size={24} className="mt-1" />
+                  <Multiv8XLogo variant="light" size={24} className="mt-1" />
                 )}
               </div>
 
@@ -279,7 +279,7 @@ export function HospitalLoginScreen({ hospital }: HospitalLoginScreenProps) {
 
                     <button
                       type="submit"
-                      className="group w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold text-white bg-[#E52421] hover:bg-[#C81D1A] motiv8x-crimson-glow transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E52421] active:scale-[0.99]"
+                      className="group w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold text-white bg-[#E52421] hover:bg-[#C81D1A] multiv8x-crimson-glow transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E52421] active:scale-[0.99]"
                     >
                       <span>Sign In to Hospital Workspace</span>
                       <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 shrink-0" />

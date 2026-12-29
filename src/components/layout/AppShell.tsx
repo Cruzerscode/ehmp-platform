@@ -27,7 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
         <footer className="border-t border-slate-200/80 px-4 sm:px-6 lg:px-8 py-4 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <span>
-            {state.settings.operatorOrganization} · Powered by Motiv8X Technology
+            {state.settings.operatorOrganization} · Powered by Multiv8X Technology
           </span>
           <span>Enterprise Health Infrastructure</span>
         </footer>

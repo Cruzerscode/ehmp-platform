@@ -188,6 +188,22 @@ export interface HospitalStaffMember {
   status: 'active' | 'on_leave' | 'suspended';
   licenseNumber?: string;
   joinedDate: string;
+  isOnDuty?: boolean;
+  clockedInAt?: string;
+  lastClockOutAt?: string;
+  assignedShift?: ShiftType;
+}
+
+export interface StaffShiftLogEntry {
+  id: string;
+  staffId: string;
+  staffName: string;
+  role: HospitalStaffRole;
+  department: string;
+  shift: ShiftType;
+  clockInAt: string;
+  clockOutAt?: string;
+  status: 'on_duty' | 'completed';
 }
 
 export interface PatientVitals {
@@ -624,6 +640,7 @@ export interface TenantOperationalData {
   emergencyCases: EmergencyCaseRecord[];
   inventoryVisibleRoles: HospitalStaffRole[];
   posShiftLogs: PosShiftLogEntry[];
+  shiftLogs?: StaffShiftLogEntry[];
   auditLogs: HospitalAuditEntry[];
   dischargeSummaries: DischargeSummaryRecord[];
   bootstrappedAt: string;

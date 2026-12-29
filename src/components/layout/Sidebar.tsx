@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useEHMP } from '../../context/EHMPContext';
 import { NavSection } from '../../types/ehmp';
-import { Motiv8XLogo } from '../ui/Motiv8XLogo';
+import { Multiv8XLogo } from '../ui/Multiv8XLogo';
 
 export const NAV_ITEMS: Array<{
   id: NavSection;
@@ -100,7 +100,7 @@ export function Sidebar() {
   const navContent = (isMobile: boolean) => {
     const collapsed = isMobile ? false : sidebarCollapsed;
     return (
-      <div className="flex flex-col h-full motiv8x-sidebar-surface text-slate-300 select-none">
+      <div className="flex flex-col h-full multiv8x-sidebar-surface text-slate-300 select-none">
         {/* Brand Header */}
         <div
           className={`flex items-center h-16 border-b border-white/[0.08] shrink-0 ${
@@ -111,9 +111,9 @@ export function Sidebar() {
             type="button"
             onClick={() => navigate('overview')}
             className="flex items-center text-left focus-visible:outline-white min-w-0"
-            title="Motiv8X Technology"
+            title="Multiv8X Technology"
           >
-            <Motiv8XLogo
+            <Multiv8XLogo
               variant="dark"
               size={collapsed ? 22 : 26}
               showWordmark={!collapsed}
@@ -183,7 +183,7 @@ export function Sidebar() {
           {!collapsed ? (
             <div className="px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08]">
               <p className="text-[11.5px] font-semibold text-white leading-tight">
-                Motiv8X Command Plane
+                Multiv8X Command Plane
               </p>
               <p className="text-[11px] text-slate-400 mt-1 leading-snug">
                 Enterprise multi-tenant health infrastructure.

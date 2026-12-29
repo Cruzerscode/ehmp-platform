@@ -337,6 +337,7 @@ export function loadHospitalOpsStore(): HospitalOpsStoreMap {
           ? Array.from(new Set<HospitalStaffRole>(['hospital_admin', ...entry.inventoryVisibleRoles]))
           : [...DEFAULT_INVENTORY_VISIBLE_ROLES],
         posShiftLogs: Array.isArray(entry.posShiftLogs) ? entry.posShiftLogs : [],
+        shiftLogs: Array.isArray(entry.shiftLogs) ? entry.shiftLogs : [],
         auditLogs: Array.isArray(entry.auditLogs) ? entry.auditLogs : [],
         dischargeSummaries: Array.isArray(entry.dischargeSummaries) ? entry.dischargeSummaries : [],
       };
@@ -445,6 +446,7 @@ export function bootstrapTenantData(hospital: HospitalRecord): TenantOperational
     emergencyCases: [],
     inventoryVisibleRoles: [...DEFAULT_INVENTORY_VISIBLE_ROLES],
     posShiftLogs: [],
+    shiftLogs: [],
     auditLogs: [],
     dischargeSummaries: [],
     bootstrappedAt: new Date().toISOString(),

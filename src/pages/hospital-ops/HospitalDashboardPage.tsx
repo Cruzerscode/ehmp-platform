@@ -15,12 +15,14 @@ import {
   Send,
   Siren,
   Stethoscope,
+  UserCheck,
   UserCog,
   Users,
 } from 'lucide-react';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
 import { evaluateVitalsAlerts, ROLE_PERMISSIONS } from '../../services/clinicalSafety';
-import { formatCurrency } from '../../services/formatters';
+import { ROLE_LABELS } from '../../services/hospitalOpsStorage';
+import { formatCurrency, formatDateTime } from '../../services/formatters';
 import { HospitalNavPage } from '../../types/hospitalOps';
 import { Button } from '../../components/ui/Button';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
@@ -223,10 +225,10 @@ export function HospitalDashboardPage() {
     },
     {
       page: 'staff',
-      title: 'Staff & Audit',
-      description: 'Onboard staff, reset passwords, and view logs.',
+      title: 'My Shift & Staff',
+      description: 'Clock in/out of shift, view active staff, and manage access.',
       Icon: UserCog,
-      allowed: perms.canManageStaff,
+      allowed: true,
     },
   ];
   const moduleShortcuts = allModuleShortcuts.filter(
@@ -238,6 +240,8 @@ export function HospitalDashboardPage() {
     activeRole === 'doctor' ||
     activeRole === 'nurse' ||
     activeRole === 'receptionist_cashier';
+  const showOnDutyWidget = activeRole === 'hospital_admin' || activeRole === 'doctor';
+  const onDutyStaff = activeData.staff.filter((s) => s.isOnDuty && s.status !== 'suspended');
 
   const hasAlerts =
     stats.criticalLabs.length > 0 ||
@@ -559,6 +563,55 @@ export function HospitalDashboardPage() {
 
         {/* Right Partition: Departmental Pulse */}
         <div className="lg:col-span-4 space-y-6">
+          {showOnDutyWidget ? (
+            <div className="bg-white border border-slate-200 rounded-lg p-6 flex flex-col gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0F172A] font-display">
+                    Currently On-Duty Staff
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Active shift clock-ins across departments
+                  </p>
+                </div>
+                <UserCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              </div>
+
+              {onDutyStaff.length === 0 ? (
+                <p className="text-xs text-slate-500 py-2">
+                  No staff currently clocked in for this shift.
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {onDutyStaff.slice(0, 5).map((member) => (
+                    <li key={member.id} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#0F172A] truncate">
+                          {member.name}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {ROLE_LABELS[member.role]} · {member.assignedShift ?? member.shift}
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-mono text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0">
+                        {member.clockedInAt ? formatDateTime(member.clockedInAt).split(',').pop()?.trim() || 'Active' : 'On Duty'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setActivePage('staff')}
+                className="pt-3 border-t border-slate-100 text-xs font-medium text-[#1D4ED8] hover:underline inline-flex items-center gap-1 self-start"
+              >
+                Open Shift Board ({onDutyStaff.length} on duty)
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : null}
+
           <div className="bg-white border border-slate-200 rounded-lg p-6 flex flex-col gap-4">
             <div className="flex items-start justify-between gap-3">
               <div>

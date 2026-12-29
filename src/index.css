@@ -5,7 +5,7 @@
   --font-sans: "Public Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Motiv8X Obsidian & Crimson Brand Palette */
+  /* Multiv8X Obsidian & Crimson Brand Palette */
   --color-obsidian-950: #0B0D10;
   --color-obsidian-900: #14171D;
   --color-obsidian-800: #1E222A;
@@ -62,29 +62,29 @@
   }
 }
 
-/* Atmospheric Motiv8X Obsidian-Crimson Brand Surfaces */
-.motiv8x-obsidian-hero {
+/* Atmospheric Multiv8X Obsidian-Crimson Brand Surfaces */
+.multiv8x-obsidian-hero {
   background-color: #0B0D10;
   background-image:
     radial-gradient(circle at top right, rgba(229, 36, 33, 0.24), transparent 58%),
     radial-gradient(circle at bottom left, rgba(229, 36, 33, 0.08), transparent 52%);
 }
 
-.motiv8x-sidebar-surface {
+.multiv8x-sidebar-surface {
   background-color: #0B0D10;
   background-image:
     radial-gradient(circle at 95% 4%, rgba(229, 36, 33, 0.18), transparent 34%),
     linear-gradient(180deg, rgba(20, 23, 29, 0.6) 0%, rgba(11, 13, 16, 0) 40%);
 }
 
-.motiv8x-grid-pattern {
+.multiv8x-grid-pattern {
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
-.motiv8x-crimson-glow {
+.multiv8x-crimson-glow {
   box-shadow: 0 8px 24px -8px rgba(229, 36, 33, 0.32);
 }
 

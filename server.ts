@@ -1,0 +1,235 @@
+import express, { Request, Response } from 'express';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+interface LanDatabaseFile {
+  version: number;
+  updatedAt: string;
+  sourceClientId: string | null;
+  controlPlane: Record<string, unknown> | null;
+  hospitalOps: Record<string, unknown> | null;
+}
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = '0.0.0.0';
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DB_PATH = path.resolve(DATA_DIR, 'multiv8x-hospital-db.json');
+const DIST_DIR = path.resolve(process.cwd(), 'dist');
+
+// Ensure resolved database path strictly stays inside DATA_DIR
+if (!DB_PATH.startsWith(DATA_DIR + path.sep)) {
+  throw new Error('Invalid database file path configuration.');
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function getLocalIpv4Addresses(): string[] {
+  const interfaces = os.networkInterfaces();
+  const addresses: string[] = [];
+  for (const entries of Object.values(interfaces)) {
+    if (!entries) continue;
+    for (const info of entries) {
+      if (info.family === 'IPv4' && !info.internal && info.address) {
+        if (!addresses.includes(info.address)) {
+          addresses.push(info.address);
+        }
+      }
+    }
+  }
+  return addresses;
+}
+
+function ensureDataDir(): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+}
+
+function readDatabase(): LanDatabaseFile {
+  try {
+    if (!fs.existsSync(DB_PATH)) {
+      return {
+        version: 0,
+        updatedAt: '',
+        sourceClientId: null,
+        controlPlane: null,
+        hospitalOps: null,
+      };
+    }
+    const raw = fs.readFileSync(DB_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isPlainObject(parsed)) {
+      return {
+        version: 0,
+        updatedAt: '',
+        sourceClientId: null,
+        controlPlane: null,
+        hospitalOps: null,
+      };
+    }
+    return {
+      version: typeof parsed.version === 'number' && Number.isFinite(parsed.version) ? parsed.version : 0,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+      sourceClientId: typeof parsed.sourceClientId === 'string' ? parsed.sourceClientId : null,
+      controlPlane: isPlainObject(parsed.controlPlane) ? parsed.controlPlane : null,
+      hospitalOps: isPlainObject(parsed.hospitalOps) ? parsed.hospitalOps : null,
+    };
+  } catch {
+    return {
+      version: 0,
+      updatedAt: '',
+      sourceClientId: null,
+      controlPlane: null,
+      hospitalOps: null,
+    };
+  }
+}
+
+function writeDatabaseAtomic(next: LanDatabaseFile): void {
+  ensureDataDir();
+  const tmpName = `multiv8x-hospital-db.${process.pid}.${Date.now()}.tmp`;
+  const tmpPath = path.resolve(DATA_DIR, tmpName);
+  if (!tmpPath.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid temporary database path.');
+  }
+  fs.writeFileSync(tmpPath, JSON.stringify(next), 'utf8');
+  fs.renameSync(tmpPath, DB_PATH);
+}
+
+const app = express();
+app.disable('x-powered-by');
+app.use(express.json({ limit: '15mb' }));
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
+
+app.get('/api/lan-info', (_req: Request, res: Response) => {
+  const db = readDatabase();
+  const hostIps = getLocalIpv4Addresses();
+  const urls = hostIps.map((ip) => `http://${ip}:${PORT}`);
+  res.json({
+    mode: 'lan',
+    port: PORT,
+    hostIps,
+    urls: urls.length > 0 ? urls : [`http://localhost:${PORT}`],
+    version: db.version,
+    updatedAt: db.updatedAt || null,
+  });
+});
+
+app.get('/api/state', (_req: Request, res: Response) => {
+  const db = readDatabase();
+  res.json({
+    exists: db.version > 0 || Boolean(db.controlPlane) || Boolean(db.hospitalOps),
+    version: db.version,
+    updatedAt: db.updatedAt || null,
+    sourceClientId: db.sourceClientId,
+    controlPlane: db.controlPlane,
+    hospitalOps: db.hospitalOps,
+  });
+});
+
+app.post('/api/state', (req: Request, res: Response) => {
+  const body = req.body as unknown;
+  if (!isPlainObject(body)) {
+    res.status(400).json({ ok: false, error: 'Request body must be a JSON object.' });
+    return;
+  }
+
+  const hasControlPlane = Object.prototype.hasOwnProperty.call(body, 'controlPlane');
+  const hasHospitalOps = Object.prototype.hasOwnProperty.call(body, 'hospitalOps');
+
+  if (!hasControlPlane && !hasHospitalOps) {
+    res.status(400).json({ ok: false, error: 'Provide controlPlane and/or hospitalOps data.' });
+    return;
+  }
+
+  if (hasControlPlane && body.controlPlane !== null && !isPlainObject(body.controlPlane)) {
+    res.status(400).json({ ok: false, error: 'controlPlane must be a JSON object.' });
+    return;
+  }
+
+  if (hasHospitalOps && body.hospitalOps !== null && !isPlainObject(body.hospitalOps)) {
+    res.status(400).json({ ok: false, error: 'hospitalOps must be a JSON object.' });
+    return;
+  }
+
+  const rawClientId = body.sourceClientId;
+  const sourceClientId =
+    typeof rawClientId === 'string' && rawClientId.trim().length > 0
+      ? rawClientId.trim().slice(0, 80)
+      : null;
+
+  try {
+    const current = readDatabase();
+    const updated: LanDatabaseFile = {
+      version: current.version + 1,
+      updatedAt: new Date().toISOString(),
+      sourceClientId,
+      controlPlane:
+        hasControlPlane && isPlainObject(body.controlPlane)
+          ? body.controlPlane
+          : current.controlPlane,
+      hospitalOps:
+        hasHospitalOps && isPlainObject(body.hospitalOps)
+          ? body.hospitalOps
+          : current.hospitalOps,
+    };
+
+    writeDatabaseAtomic(updated);
+    res.json({
+      ok: true,
+      version: updated.version,
+      updatedAt: updated.updatedAt,
+      sourceClientId: updated.sourceClientId,
+    });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Failed to save local hospital database.' });
+  }
+});
+
+// Serve built production frontend when dist/ exists
+if (fs.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+  app.get('*', (req: Request, res: Response) => {
+    if (req.path.startsWith('/api/')) {
+      res.status(404).json({ ok: false, error: 'API route not found.' });
+      return;
+    }
+    const indexPath = path.resolve(DIST_DIR, 'index.html');
+    if (indexPath.startsWith(DIST_DIR + path.sep) && fs.existsSync(indexPath)) {
+      res.sendFile(indexPath);
+      return;
+    }
+    res.status(404).send('Production build not found. Run npm run build first.');
+  });
+}
+
+// Clean JSON error handler without leaking stack traces
+app.use((err: Error & { type?: string }, _req: Request, res: Response, next: express.NextFunction) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  if (err && err.type === 'entity.too.large') {
+    res.status(413).json({ ok: false, error: 'Payload exceeds 15MB limit.' });
+    return;
+  }
+  res.status(500).json({ ok: false, error: 'Unexpected server error.' });
+});
+
+app.listen(PORT, HOST, () => {
+  const ips = getLocalIpv4Addresses();
+  console.log(`\nMultiv8X Technology — Local Hospital LAN Sync Server running on port ${PORT}`);
+  console.log(`Local access:   http://localhost:${PORT}`);
+  for (const ip of ips) {
+    console.log(`Hospital LAN:   http://${ip}:${PORT}`);
+  }
+  console.log(`Database file:  ${DB_PATH}\n`);
+});

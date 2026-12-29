@@ -42,6 +42,8 @@ import {
   RadiologyOrder,
   RadiologyOrderStatus,
   ServiceRequestRecord,
+  ShiftType,
+  StaffShiftLogEntry,
   SurgerySchedule,
   SurgeryStatus,
   TenantOperationalData,
@@ -74,6 +76,10 @@ import {
   persistFullOpsStore,
 } from '../services/opsRepository';
 import { enqueueOfflineMutation, getPendingHospitalIds } from '../services/offlineSyncManager';
+import {
+  pushHospitalOpsToLan,
+  registerLanHospitalOpsPull,
+} from '../services/lanSyncClient';
 import {
   extractPortalPayloadFromHash,
   hydrateHospitalRecordFromPayload,
@@ -152,6 +158,7 @@ interface HospitalOpsContextValue {
   clearPreselectedEhrPatient: () => void;
   isPageModuleEnabled: (page: HospitalNavPage) => boolean;
   restoreActiveTenantData: (data: TenantOperationalData) => void;
+  getHospitalOpsData: (hospitalId: string) => TenantOperationalData | null;
 
   // Standalone White-Label Hospital Portal & Staff Sign-In
   portalTenantCode: string | null;
@@ -298,6 +305,8 @@ interface HospitalOpsContextValue {
     updates: Partial<Pick<HospitalStaffMember, 'status' | 'shift' | 'password'>>
   ) => void;
   resetStaffPassword: (staffId: string, newPassword: string) => { ok: boolean; error?: string };
+  clockInStaffShift: (staffId: string, shift: ShiftType) => { ok: boolean; error?: string };
+  clockOutStaffShift: (staffId: string) => { ok: boolean; error?: string };
 
   // Antenatal & Maternity (ANC)
   enrollAncPatient: (input: {
@@ -582,9 +591,35 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
     }
   }, [portalHospital]);
 
+  const hasHydratedOpsRef = React.useRef(false);
+  const skipNextLanOpsPushRef = React.useRef(false);
+
   useEffect(() => {
     persistFullOpsStore(store);
+    if (!hasHydratedOpsRef.current) {
+      hasHydratedOpsRef.current = true;
+      return;
+    }
+    if (skipNextLanOpsPushRef.current) {
+      skipNextLanOpsPushRef.current = false;
+      return;
+    }
+    pushHospitalOpsToLan(store);
   }, [store]);
+
+  // Local Hospital LAN multi-computer sync subscription
+  useEffect(() => {
+    return registerLanHospitalOpsPull((remoteStore) => {
+      if (!remoteStore || typeof remoteStore !== 'object' || Array.isArray(remoteStore)) return;
+      skipNextLanOpsPushRef.current = true;
+      setStore(remoteStore);
+    });
+  }, []);
+
+  const getHospitalOpsData = useCallback(
+    (hospitalId: string): TenantOperationalData | null => store[hospitalId] ?? null,
+    [store]
+  );
 
   const activeHospital = useMemo(() => {
     if (isStandalonePortal) return portalHospital;
@@ -2373,6 +2408,99 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
     [activeData, appendAudit, notify, updateActiveTenant]
   );
 
+  const clockInStaffShift = useCallback(
+    (staffId: string, shift: ShiftType): { ok: boolean; error?: string } => {
+      const target = activeData?.staff.find((s) => s.id === staffId);
+      if (!target) return { ok: false, error: 'Staff member not found.' };
+      if (target.status === 'suspended') {
+        return { ok: false, error: 'Suspended staff accounts cannot clock in.' };
+      }
+      const now = new Date().toISOString();
+      updateActiveTenant((current) => {
+        const existingLogs = current.shiftLogs ?? [];
+        const closedOpenLogs = existingLogs.map((entry) =>
+          entry.staffId === staffId && entry.status === 'on_duty'
+            ? { ...entry, clockOutAt: now, status: 'completed' as const }
+            : entry
+        );
+        const newLog: StaffShiftLogEntry = {
+          id: generateId('SHF'),
+          staffId: target.id,
+          staffName: target.name,
+          role: target.role,
+          department: target.department,
+          shift,
+          clockInAt: now,
+          status: 'on_duty',
+        };
+        return {
+          ...current,
+          staff: current.staff.map((s) =>
+            s.id === staffId
+              ? {
+                  ...s,
+                  isOnDuty: true,
+                  clockedInAt: now,
+                  assignedShift: shift,
+                  shift,
+                }
+              : s
+          ),
+          shiftLogs: [newLog, ...closedOpenLogs],
+          auditLogs: appendAudit(
+            current,
+            'staff',
+            'Clocked in for shift',
+            target.employeeCode,
+            `${target.name} signed in to ${shift} shift.`
+          ),
+        };
+      });
+      notify('success', 'Clocked in to shift', `${target.name} is now On Duty (${shift} Shift).`);
+      return { ok: true };
+    },
+    [activeData, appendAudit, notify, updateActiveTenant]
+  );
+
+  const clockOutStaffShift = useCallback(
+    (staffId: string): { ok: boolean; error?: string } => {
+      const target = activeData?.staff.find((s) => s.id === staffId);
+      if (!target) return { ok: false, error: 'Staff member not found.' };
+      const now = new Date().toISOString();
+      updateActiveTenant((current) => {
+        const existingLogs = current.shiftLogs ?? [];
+        const updatedLogs = existingLogs.map((entry) =>
+          entry.staffId === staffId && entry.status === 'on_duty'
+            ? { ...entry, clockOutAt: now, status: 'completed' as const }
+            : entry
+        );
+        return {
+          ...current,
+          staff: current.staff.map((s) =>
+            s.id === staffId
+              ? {
+                  ...s,
+                  isOnDuty: false,
+                  lastClockOutAt: now,
+                }
+              : s
+          ),
+          shiftLogs: updatedLogs,
+          auditLogs: appendAudit(
+            current,
+            'staff',
+            'Clocked out of shift',
+            target.employeeCode,
+            `${target.name} signed out of ${target.assignedShift ?? target.shift} shift.`
+          ),
+        };
+      });
+      notify('info', 'Clocked out of shift', `${target.name} is now off duty.`);
+      return { ok: true };
+    },
+    [activeData, appendAudit, notify, updateActiveTenant]
+  );
+
   // --- Wave 3: Antenatal & Maternity (ANC) ---
   const enrollAncPatient = useCallback(
     (input: {
@@ -3728,6 +3856,7 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       clearPreselectedEhrPatient,
       isPageModuleEnabled,
       restoreActiveTenantData,
+      getHospitalOpsData,
       portalTenantCode,
       portalHospital,
       isStandalonePortal,
@@ -3774,6 +3903,8 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       onboardStaff,
       updateStaffMember,
       resetStaffPassword,
+      clockInStaffShift,
+      clockOutStaffShift,
       enrollAncPatient,
       addAncVisit,
       recordAncDelivery,
@@ -3809,6 +3940,7 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       clearPreselectedEhrPatient,
       isPageModuleEnabled,
       restoreActiveTenantData,
+      getHospitalOpsData,
       portalTenantCode,
       portalHospital,
       isStandalonePortal,
@@ -3855,6 +3987,8 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
       onboardStaff,
       updateStaffMember,
       resetStaffPassword,
+      clockInStaffShift,
+      clockOutStaffShift,
       enrollAncPatient,
       addAncVisit,
       recordAncDelivery,

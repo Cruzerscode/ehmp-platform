@@ -27,6 +27,47 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'silent-lan-api-dev-fallback',
+        apply: 'serve',
+        configureServer(server) {
+          if (process.env.VITE_LAN_API_TARGET) return;
+          server.middlewares.use((req, res, next) => {
+            const url = req.url || '';
+            if (url === '/api/lan-info' || url.startsWith('/api/lan-info?')) {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(
+                JSON.stringify({
+                  mode: 'none',
+                  port: 3000,
+                  hostIps: [],
+                  urls: [],
+                  version: 0,
+                  updatedAt: null,
+                })
+              );
+              return;
+            }
+            if (url === '/api/state' || url.startsWith('/api/state?')) {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(
+                JSON.stringify({
+                  exists: false,
+                  version: 0,
+                  updatedAt: null,
+                  sourceClientId: null,
+                  controlPlane: null,
+                  hospitalOps: null,
+                })
+              );
+              return;
+            }
+            next();
+          });
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
@@ -43,6 +84,16 @@ export default defineConfig(() => {
       host: '0.0.0.0',
       port: 3000,
       allowedHosts: true as const,
+      ...(process.env.VITE_LAN_API_TARGET
+        ? {
+            proxy: {
+              '/api': {
+                target: process.env.VITE_LAN_API_TARGET,
+                changeOrigin: true,
+              },
+            },
+          }
+        : {}),
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

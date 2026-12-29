@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Motiv8X Technology — Enterprise Health Infrastructure",
-  "short_name": "Motiv8X",
-  "description": "Offline-resilient multi-tenant Enterprise Health Infrastructure by Motiv8X Technology for clinical care, laboratory, radiology, pharmacy, maternity, theater, POS, and NHIA/HMO billing.",
+  "name": "Multiv8X Technology — Enterprise Health Infrastructure",
+  "short_name": "Multiv8X",
+  "description": "Offline-resilient multi-tenant Enterprise Health Infrastructure by Multiv8X Technology for clinical care, laboratory, radiology, pharmacy, maternity, theater, POS, and NHIA/HMO billing.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -12,7 +12,7 @@
   "categories": ["medical", "business", "productivity"],
   "icons": [
     {
-      "src": "/motiv8x-logo-light.png",
+      "src": "/multiv8x-logo-light.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"

@@ -1,6 +1,6 @@
 {
-  "name": "Motiv8X Technology",
-  "description": "Enterprise Health Infrastructure by Motiv8X Technology — private multi-tenant command console for managing subscribed hospitals, billing plans, white-label branding, deployments, and clinical operations.",
+  "name": "Multiv8X Technology",
+  "description": "Enterprise Health Infrastructure by Multiv8X Technology — private multi-tenant command console for managing subscribed hospitals, billing plans, white-label branding, deployments, and clinical operations.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

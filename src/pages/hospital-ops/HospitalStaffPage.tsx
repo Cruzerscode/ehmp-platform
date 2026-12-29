@@ -1,17 +1,21 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Clock,
   Copy,
   Download,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
+  LogIn,
+  LogOut,
   Plus,
   RefreshCw,
   Search,
   ShieldCheck,
   Upload,
+  UserCheck,
 } from 'lucide-react';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
 import { useEHMP } from '../../context/EHMPContext';
@@ -86,18 +90,29 @@ export function HospitalStaffPage() {
     activeHospital,
     activeData,
     activeRole,
+    activeStaff,
     onboardStaff,
     updateStaffMember,
     resetStaffPassword,
+    clockInStaffShift,
+    clockOutStaffShift,
     restoreActiveTenantData,
   } = useHospitalOps();
   const { notify } = useEHMP();
   const perms = ROLE_PERMISSIONS[activeRole];
+  const canSeeOnDutyBoard = activeRole === 'hospital_admin' || activeRole === 'doctor';
 
-  const [tab, setTab] = useState<'roster' | 'audit' | 'backup'>('roster');
+  const [tab, setTab] = useState<'roster' | 'shifts' | 'audit' | 'backup'>('roster');
+  const [shiftChoice, setShiftChoice] = useState<ShiftType>(activeStaff?.assignedShift ?? activeStaff?.shift ?? 'Morning');
   const [pendingRestore, setPendingRestore] = useState<TenantOperationalData | null>(null);
   const [pendingFileName, setPendingFileName] = useState('');
   const backupFileRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    if (activeStaff) {
+      setShiftChoice(activeStaff.assignedShift ?? activeStaff.shift ?? 'Morning');
+    }
+  }, [activeStaff?.id, activeStaff?.assignedShift, activeStaff?.shift]);
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | HospitalStaffRole>('all');
@@ -162,6 +177,10 @@ export function HospitalStaffPage() {
   }, [activeData, search, roleFilter]);
 
   if (!activeData) return null;
+
+  const onDutyStaff = activeData.staff.filter((s) => s.isOnDuty && s.status !== 'suspended');
+  const shiftLogs = activeData.shiftLogs ?? [];
+  const isSelfOnDuty = Boolean(activeStaff?.isOnDuty);
 
   const portalUrlForDisplay = activeHospital
     ? buildHospitalPortalUrl(activeHospital)
@@ -327,22 +346,165 @@ export function HospitalStaffPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        meta={`Workforce & Compliance · ${activeData.staff.length} staff members · ${(activeData.auditLogs ?? []).length} audit events`}
-        title="Staff Directory & Audit Log"
-        description="Manage clinicians, nurses, pharmacists, lab scientists, and front-desk staff, issue portal credentials, and inspect the immutable tenant audit trail."
+        meta={`Workforce & Shifts · ${onDutyStaff.length} on duty now · ${activeData.staff.length} total staff`}
+        title="My Shift & Staff Directory"
+        description="Sign in and out of your active shift, view who is currently on duty, and manage hospital staff accounts and compliance logs."
         actions={
           perms.canManageStaff ? (
             <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={openOnboardModal}>
               Onboard Hospital Staff
             </Button>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 border border-slate-200 bg-slate-50 rounded-md px-3 py-1.5">
-              <Lock className="w-3.5 h-3.5" />
-              Admin only
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-600 border border-slate-200 bg-slate-50 rounded-md px-3 py-1.5">
+              <Clock className="w-3.5 h-3.5" />
+              {isSelfOnDuty ? `On Duty (${activeStaff?.assignedShift ?? activeStaff?.shift})` : 'Off Duty'}
             </span>
           )
         }
       />
+
+      {/* My Shift Attendance Card (Available to ALL logged-in staff) */}
+      {activeStaff ? (
+        <section
+          aria-label="My Shift Attendance"
+          className={`rounded-lg border p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 ${
+            isSelfOnDuty
+              ? 'bg-emerald-50/60 border-emerald-200'
+              : 'bg-white border-slate-200'
+          }`}
+        >
+          <div className="flex items-start gap-4 min-w-0">
+            <div
+              className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${
+                isSelfOnDuty
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-[#14171D] text-white'
+              }`}
+            >
+              {isSelfOnDuty ? <UserCheck className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
+            </div>
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold font-display text-[#0F172A]">
+                  My Shift Attendance
+                </h2>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-semibold border ${
+                    isSelfOnDuty
+                      ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                      : 'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isSelfOnDuty ? 'bg-emerald-600' : 'bg-slate-400'
+                    }`}
+                  />
+                  {isSelfOnDuty ? 'Currently On Duty' : 'Off Duty'}
+                </span>
+              </div>
+              <p className="text-sm text-slate-700">
+                <span className="font-medium text-[#0F172A]">{activeStaff.name}</span> · {ROLE_LABELS[activeStaff.role]} · {activeStaff.department}
+              </p>
+              <p className="text-xs text-slate-600 font-mono">
+                {isSelfOnDuty && activeStaff.clockedInAt
+                  ? `Clocked in: ${formatDateTime(activeStaff.clockedInAt)} (${activeStaff.assignedShift ?? activeStaff.shift} Shift)`
+                  : activeStaff.lastClockOutAt
+                  ? `Last clocked out: ${formatDateTime(activeStaff.lastClockOutAt)}`
+                  : 'Not clocked in yet for this shift.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <select
+              aria-label="Select shift"
+              value={shiftChoice}
+              onChange={(e) => setShiftChoice(e.target.value as ShiftType)}
+              disabled={isSelfOnDuty}
+              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-medium text-[#0F172A] disabled:bg-slate-100 disabled:text-slate-500"
+            >
+              {SHIFTS.map((sh) => (
+                <option key={sh} value={sh}>
+                  {sh} Shift
+                </option>
+              ))}
+            </select>
+
+            {isSelfOnDuty ? (
+              <Button
+                variant="danger"
+                icon={<LogOut className="w-4 h-4" />}
+                onClick={() => clockOutStaffShift(activeStaff.id)}
+              >
+                Sign Out of Shift (Clock Out)
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                icon={<LogIn className="w-4 h-4" />}
+                onClick={() => clockInStaffShift(activeStaff.id, shiftChoice)}
+              >
+                Sign In to Shift (Clock In)
+              </Button>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Live On-Duty / Active Staff Board (Visible to Doctors & Hospital Admins) */}
+      {canSeeOnDutyBoard ? (
+        <section
+          aria-label="Currently On-Duty Active Staff"
+          className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+        >
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50/50">
+            <div>
+              <h2 className="text-sm font-semibold font-display text-[#0F172A] flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-emerald-700" />
+                Currently On-Duty / Active Staff
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Live roster of staff signed in for duty across this hospital (synced across LAN workstations)
+              </p>
+            </div>
+            <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded border border-emerald-200 bg-emerald-50 text-emerald-900">
+              {onDutyStaff.length} On Duty
+            </span>
+          </div>
+
+          {onDutyStaff.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500">
+              No staff members have clocked in yet. Use the &ldquo;My Shift Attendance&rdquo; panel above to sign in for your shift.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4">
+              {onDutyStaff.map((member) => (
+                <div
+                  key={member.id}
+                  className="p-3.5 rounded-lg border border-emerald-200 bg-emerald-50/40 flex items-start gap-3"
+                >
+                  <HospitalMark name={member.name} primaryColor="#14171D" size="sm" />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="text-sm font-semibold text-[#0F172A] truncate">
+                      {member.name}
+                    </p>
+                    <p className="text-xs text-slate-600 truncate">
+                      {ROLE_LABELS[member.role]} · {member.department}
+                    </p>
+                    <div className="pt-1 flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-900">
+                      <span>{member.assignedShift ?? member.shift}</span>
+                      <span>
+                        {member.clockedInAt ? formatDateTime(member.clockedInAt) : 'Active'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
 
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-5 pt-2">
@@ -351,6 +513,7 @@ export function HospitalStaffPage() {
             onChange={(next) => setTab(next)}
             items={[
               { id: 'roster', label: 'Staff Roster', count: activeData.staff.length },
+              { id: 'shifts', label: 'Shift Attendance Log', count: shiftLogs.length },
               ...(perms.canViewAuditLogs
                 ? [{ id: 'audit' as const, label: 'Hospital Audit Log', count: (activeData.auditLogs ?? []).length }]
                 : []),
@@ -456,23 +619,31 @@ export function HospitalStaffPage() {
                           {formatDate(s.joinedDate)}
                         </td>
                         <td className="py-3.5 px-3">
-                          <StatusIndicator
-                            status={
-                              s.status === 'active'
-                                ? 'active'
-                                : s.status === 'suspended'
-                                ? 'suspended'
-                                : 'pending'
-                            }
-                            customLabel={
-                              s.status === 'active'
-                                ? 'Active'
-                                : s.status === 'suspended'
-                                ? 'Suspended'
-                                : 'On Leave'
-                            }
-                            compact
-                          />
+                          <div className="flex flex-col gap-1">
+                            <StatusIndicator
+                              status={
+                                s.status === 'active'
+                                  ? 'active'
+                                  : s.status === 'suspended'
+                                  ? 'suspended'
+                                  : 'pending'
+                              }
+                              customLabel={
+                                s.status === 'active'
+                                  ? 'Active'
+                                  : s.status === 'suspended'
+                                  ? 'Suspended'
+                                  : 'On Leave'
+                              }
+                              compact
+                            />
+                            {s.isOnDuty && s.status !== 'suspended' ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                                On Duty ({s.assignedShift ?? s.shift})
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="py-3.5 px-5 text-right whitespace-nowrap">
                           {perms.canManageStaff ? (
@@ -510,6 +681,59 @@ export function HospitalStaffPage() {
               </div>
             )}
           </>
+        ) : tab === 'shifts' ? (
+          shiftLogs.length === 0 ? (
+            <EmptyState
+              icon={<Clock className="w-5 h-5" />}
+              title="No shift clock-ins recorded yet"
+              description="When staff members sign in and out of their shifts, timestamps appear here automatically."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-[12px] font-medium text-slate-500">
+                    <th className="py-3 px-5">Staff Member</th>
+                    <th className="py-3 px-3">Role &amp; Dept</th>
+                    <th className="py-3 px-3">Shift</th>
+                    <th className="py-3 px-3">Clock In</th>
+                    <th className="py-3 px-3">Clock Out</th>
+                    <th className="py-3 px-5 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-[13.5px]">
+                  {shiftLogs.map((entry) => (
+                    <tr key={entry.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-5 font-medium text-[#0F172A]">{entry.staffName}</td>
+                      <td className="py-3 px-3 text-xs text-slate-600">
+                        <p className="font-medium text-slate-800">{ROLE_LABELS[entry.role]}</p>
+                        <p>{entry.department}</p>
+                      </td>
+                      <td className="py-3 px-3 text-xs font-medium text-slate-700">{entry.shift}</td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-700 whitespace-nowrap">
+                        {formatDateTime(entry.clockInAt)}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-500 whitespace-nowrap">
+                        {entry.clockOutAt ? formatDateTime(entry.clockOutAt) : '—'}
+                      </td>
+                      <td className="py-3 px-5 text-right whitespace-nowrap">
+                        {entry.status === 'on_duty' ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                            On Duty
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                            Completed
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
         ) : tab === 'backup' ? (
           <div className="p-6 space-y-6">
             <div className="max-w-2xl space-y-2">

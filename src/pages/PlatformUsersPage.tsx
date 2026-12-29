@@ -275,7 +275,7 @@ export function PlatformUsersPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="a.johnson@motiv8x.com"
+              placeholder="a.johnson@multiv8x.com"
               className={inputClassName}
             />
           </FormField>

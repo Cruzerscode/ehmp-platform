@@ -10,13 +10,16 @@ import {
   PlayCircle,
   Plus,
   Trash2,
+  UserCheck,
 } from 'lucide-react';
 import { useEHMP } from '../../context/EHMPContext';
 import { useHospitalOps } from '../../context/HospitalOpsContext';
+import { ROLE_LABELS } from '../../services/hospitalOpsStorage';
 import {
   formatBillingCycleUnit,
   formatCurrency,
   formatDate,
+  formatDateTime,
   formatRelativeTime,
   getContractedBillingAmount,
   getHospitalAnnualEquivalent,
@@ -62,7 +65,12 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
     updateHospital,
     notify,
   } = useEHMP();
-  const { launchHospital, previewHospitalPortal } = useHospitalOps();
+  const { launchHospital, previewHospitalPortal, getHospitalOpsData } = useHospitalOps();
+  const liveOpsData = getHospitalOpsData(hospital.id);
+  const onDutyStaff = useMemo(
+    () => (liveOpsData?.staff ?? []).filter((s) => s.isOnDuty && s.status !== 'suspended'),
+    [liveOpsData]
+  );
 
   const [tab, setTab] = useState<DetailTab>('overview');
   const [editOpen, setEditOpen] = useState(false);
@@ -313,6 +321,49 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
                 </div>
               ) : (
                 <p className="text-sm text-slate-500">No administrator assigned.</p>
+              )}
+            </div>
+
+            <div className="pt-5 border-t border-slate-200">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <h3 className="text-sm font-semibold text-[#0F172A] font-display flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-emerald-700" />
+                  Currently On-Duty / Active Staff
+                </h3>
+                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
+                  {onDutyStaff.length} On Duty
+                </span>
+              </div>
+              {onDutyStaff.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No staff members are currently clocked in for this hospital.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {onDutyStaff.map((member) => (
+                    <div
+                      key={member.id}
+                      className="p-3 rounded-md border border-emerald-200 bg-emerald-50/40 flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#0F172A] truncate">
+                          {member.name}
+                        </p>
+                        <p className="text-[11px] text-slate-600 truncate">
+                          {ROLE_LABELS[member.role]} · {member.department}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-[10px] font-semibold text-emerald-900">
+                          {member.assignedShift ?? member.shift}
+                        </p>
+                        <p className="text-[10px] font-mono text-emerald-800">
+                          {member.clockedInAt ? formatDateTime(member.clockedInAt) : 'Active'}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>

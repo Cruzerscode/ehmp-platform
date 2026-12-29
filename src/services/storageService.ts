@@ -17,6 +17,7 @@ function isLegacySuperAdmin(user: PlatformUser): boolean {
     name === 'dr. catherine reid' ||
     name === 'catherine reid' ||
     email === 'c.reid@motiv8x.com' ||
+    email === 'c.reid@multiv8x.com' ||
     email === 'c.reid@ehmp.ng'
   );
 }
@@ -104,20 +105,36 @@ export function loadEHMPState(): EHMPState {
     const base = createInitialSeedState();
     const rawSettings = parsed.settings ?? ({} as Partial<EHMPState['settings']>);
     const upgradedPlatformName =
-      !rawSettings.platformName || rawSettings.platformName === 'EHMP Control Centre'
+      !rawSettings.platformName ||
+      rawSettings.platformName === 'EHMP Control Centre' ||
+      rawSettings.platformName === 'Motiv8X Technology'
         ? base.settings.platformName
         : rawSettings.platformName;
     const upgradedOrg =
       !rawSettings.operatorOrganization ||
-      rawSettings.operatorOrganization === 'EHMP Healthcare Systems Nigeria Ltd.'
+      rawSettings.operatorOrganization === 'EHMP Healthcare Systems Nigeria Ltd.' ||
+      rawSettings.operatorOrganization === 'Motiv8X Technology Ltd.'
         ? base.settings.operatorOrganization
         : rawSettings.operatorOrganization;
     const upgradedSupport =
-      !rawSettings.supportEmail || rawSettings.supportEmail === 'platform-ops@ehmp.ng'
+      !rawSettings.supportEmail ||
+      rawSettings.supportEmail === 'platform-ops@ehmp.ng' ||
+      rawSettings.supportEmail === 'ops@motiv8x.com'
         ? base.settings.supportEmail
         : rawSettings.supportEmail;
 
     const { users: migratedUsers, changed } = migrateUsers(parsed.users, base.users);
+    const emailRebranded = migratedUsers.some(
+      (u) => u.id === 'usr-super-admin' && u.email === 'bello.timothy@motiv8x.com'
+    );
+    const finalUsers = emailRebranded
+      ? migratedUsers.map((u) =>
+          u.id === 'usr-super-admin' && u.email === 'bello.timothy@motiv8x.com'
+            ? { ...u, email: ADMIN_PROFILE.email }
+            : u
+        )
+      : migratedUsers;
+
     const result: EHMPState = {
       ...base,
       ...parsed,
@@ -131,11 +148,11 @@ export function loadEHMPState(): EHMPState {
       hospitals: Array.isArray(parsed.hospitals) ? parsed.hospitals : [],
       licenses: Array.isArray(parsed.licenses) ? parsed.licenses : [],
       deployments: Array.isArray(parsed.deployments) ? parsed.deployments : [],
-      users: migratedUsers,
+      users: finalUsers,
       activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [],
       alerts: Array.isArray(parsed.alerts) ? parsed.alerts : [],
     };
-    if (changed) {
+    if (changed || emailRebranded) {
       saveEHMPState(result);
     }
     return result;

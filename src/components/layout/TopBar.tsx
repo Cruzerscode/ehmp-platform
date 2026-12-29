@@ -20,7 +20,7 @@ import { formatRelativeTime, getInitials } from '../../services/formatters';
 import { NAV_ITEMS } from './Sidebar';
 import { NetworkSyncStatusPill } from '../ui/NetworkSyncStatusPill';
 import { PWAInstallButton } from '../ui/PWAInstallButton';
-import { Motiv8XLogo } from '../ui/Motiv8XLogo';
+import { Multiv8XLogo } from '../ui/Multiv8XLogo';
 import { ProfileAvatarModal } from '../ui/ProfileAvatarModal';
 
 export function TopBar() {
@@ -136,8 +136,8 @@ export function TopBar() {
             onClick={() => navigate('overview')}
             className="hidden sm:inline-flex items-center gap-2 text-slate-500 hover:text-[#14171D] transition-colors whitespace-nowrap shrink-0"
           >
-            <Motiv8XLogo variant="light" size={16} />
-            <span className="font-display font-bold tracking-tight text-[#14171D]">Motiv8X</span>
+            <Multiv8XLogo variant="light" size={16} />
+            <span className="font-display font-bold tracking-tight text-[#14171D]">Multiv8X</span>
           </button>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0 hidden sm:inline" />
           <button

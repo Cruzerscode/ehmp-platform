@@ -6,7 +6,7 @@ import {
 
 export const ADMIN_PROFILE = {
   name: 'Bello Timothy',
-  email: 'bello.timothy@motiv8x.com',
+  email: 'bello.timothy@multiv8x.com',
   role: 'Super Administrator',
   title: 'Super Administrator',
   avatarUrl: '/bello-timothy-avatar.jpg',
@@ -336,9 +336,9 @@ export function createInitialSeedState(): EHMPState {
     activityLogs: [],
     alerts: [],
     settings: {
-      platformName: 'Motiv8X Technology',
-      operatorOrganization: 'Motiv8X Technology Ltd.',
-      supportEmail: 'ops@motiv8x.com',
+      platformName: 'Multiv8X Technology',
+      operatorOrganization: 'Multiv8X Technology Ltd.',
+      supportEmail: 'ops@multiv8x.com',
       defaultCurrency: 'NGN',
       defaultTimezone: 'Africa/Lagos',
       defaultTrialDays: 21,

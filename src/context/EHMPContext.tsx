@@ -16,6 +16,10 @@ import {
   hasPendingControlPlaneSync,
 } from '../services/offlineSyncManager';
 import {
+  pushControlPlaneToLan,
+  registerLanControlPlanePull,
+} from '../services/lanSyncClient';
+import {
   ActivityCategory,
   ActivityLogEntry,
   DeploymentRecord,
@@ -145,6 +149,7 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
 
   const hasHydratedRef = React.useRef(false);
   const skipNextCloudSyncRef = React.useRef(false);
+  const skipNextLanPushRef = React.useRef(false);
   const deletedHospitalIdsRef = React.useRef<string[]>([]);
 
   useEffect(() => {
@@ -152,6 +157,11 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
     if (!hasHydratedRef.current) {
       hasHydratedRef.current = true;
       return;
+    }
+    if (skipNextLanPushRef.current) {
+      skipNextLanPushRef.current = false;
+    } else {
+      pushControlPlaneToLan(state);
     }
     if (skipNextCloudSyncRef.current) {
       skipNextCloudSyncRef.current = false;
@@ -162,6 +172,24 @@ export function EHMPProvider({ children }: { children: React.ReactNode }) {
       enqueueControlPlaneSync(state, pendingDelete);
     }
   }, [state]);
+
+  // Local Hospital LAN multi-computer sync subscription
+  useEffect(() => {
+    return registerLanControlPlanePull((remote) => {
+      if (!remote || !Array.isArray(remote.hospitals)) return;
+      skipNextLanPushRef.current = true;
+      skipNextCloudSyncRef.current = true;
+      saveEHMPState(remote);
+      setState((prev) => ({
+        ...prev,
+        ...remote,
+        settings: {
+          ...prev.settings,
+          ...(remote.settings ?? {}),
+        },
+      }));
+    });
+  }, []);
 
   // Live Supabase hydration for Control Plane (Plans, Hospitals, Licenses, Deployments, Branding, Logs)
   useEffect(() => {

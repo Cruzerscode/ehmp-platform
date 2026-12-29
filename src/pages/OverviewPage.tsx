@@ -30,7 +30,7 @@ import {
 } from '../services/formatters';
 import { Button } from '../components/ui/Button';
 import { HospitalMark } from '../components/ui/HospitalMark';
-import { Motiv8XLogo } from '../components/ui/Motiv8XLogo';
+import { Multiv8XLogo } from '../components/ui/Multiv8XLogo';
 import { StatusIndicator } from '../components/ui/StatusIndicator';
 import { HospitalFormModal } from '../components/hospitals/HospitalFormModal';
 
@@ -141,13 +141,13 @@ export function OverviewPage() {
   return (
     <div className="space-y-6">
       {/* Executive Obsidian & Crimson Hero Header */}
-      <section className="relative overflow-hidden rounded-xl motiv8x-obsidian-hero border border-white/[0.08] p-6 sm:p-8 text-white">
-        <div className="absolute inset-0 motiv8x-grid-pattern opacity-70 pointer-events-none" aria-hidden="true" />
+      <section className="relative overflow-hidden rounded-xl multiv8x-obsidian-hero border border-white/[0.08] p-6 sm:p-8 text-white">
+        <div className="absolute inset-0 multiv8x-grid-pattern opacity-70 pointer-events-none" aria-hidden="true" />
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex items-center gap-3 text-xs font-medium text-slate-300">
-              <Motiv8XLogo variant="dark" size={20} />
-              <span>Motiv8X Technology</span>
+              <Multiv8XLogo variant="dark" size={20} />
+              <span>Multiv8X Technology</span>
               <span className="text-white/30" aria-hidden="true">·</span>
               <span>Enterprise Health Infrastructure</span>
             </div>

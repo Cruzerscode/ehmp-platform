@@ -1,6 +1,6 @@
 import React from 'react';
 import { Building2, ShieldAlert } from 'lucide-react';
-import { Motiv8XLogo } from '../ui/Motiv8XLogo';
+import { Multiv8XLogo } from '../ui/Multiv8XLogo';
 
 interface HospitalPortalNotFoundProps {
   tenantCode: string;
@@ -8,11 +8,11 @@ interface HospitalPortalNotFoundProps {
 
 export function HospitalPortalNotFound({ tenantCode }: HospitalPortalNotFoundProps) {
   return (
-    <div className="min-h-screen motiv8x-obsidian-hero flex items-center justify-center p-6 relative overflow-hidden">
-      <div className="absolute inset-0 motiv8x-grid-pattern opacity-70 pointer-events-none" aria-hidden="true" />
+    <div className="min-h-screen multiv8x-obsidian-hero flex items-center justify-center p-6 relative overflow-hidden">
+      <div className="absolute inset-0 multiv8x-grid-pattern opacity-70 pointer-events-none" aria-hidden="true" />
       <div className="relative z-10 max-w-md w-full bg-white border border-slate-200 rounded-xl p-8 text-center space-y-5 shadow-2xl">
         <div className="flex justify-center">
-          <Motiv8XLogo variant="light" size={28} />
+          <Multiv8XLogo variant="light" size={28} />
         </div>
 
         <div className="w-11 h-11 rounded-lg bg-red-50 border border-red-200 text-[#E52421] flex items-center justify-center mx-auto">
@@ -40,7 +40,7 @@ export function HospitalPortalNotFound({ tenantCode }: HospitalPortalNotFoundPro
           </p>
         </div>
 
-        <p className="text-[11px] text-slate-400">Powered by Motiv8X Technology</p>
+        <p className="text-[11px] text-slate-400">Powered by Multiv8X Technology</p>
       </div>
     </div>
   );

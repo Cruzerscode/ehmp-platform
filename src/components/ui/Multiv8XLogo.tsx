@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-interface Motiv8XLogoProps {
+interface Multiv8XLogoProps {
   /** 'dark' uses the white + crimson mark for dark obsidian backgrounds. 'light' uses obsidian + crimson for white/light backgrounds. */
   variant?: 'dark' | 'light';
   /** Height in pixels for the geometric mark. Width scales cleanly at ~1.39:1 aspect ratio. */
@@ -13,10 +13,10 @@ interface Motiv8XLogoProps {
 }
 
 /**
- * Fallback crisp inline vector matching the official Motiv8X geometric mark
+ * Fallback crisp inline vector matching the official Multiv8X geometric mark
  * (obsidian/white slanted left chevron leg, intersecting crimson V-ribbon, crimson upward triangle).
  */
-function Motiv8XFallbackSvg({ variant, size }: { variant: 'dark' | 'light'; size: number }) {
+function Multiv8XFallbackSvg({ variant, size }: { variant: 'dark' | 'light'; size: number }) {
   const legColor = variant === 'dark' ? '#F8FAFC' : '#14171D';
   const width = Math.round(size * 1.38);
   return (
@@ -49,30 +49,30 @@ function Motiv8XFallbackSvg({ variant, size }: { variant: 'dark' | 'light'; size
 }
 
 /**
- * Official Motiv8X Technology geometric brand mark.
+ * Official Multiv8X Technology geometric brand mark.
  * Renders the background-removed brand PNG assets for razor-sharp visual fidelity,
  * with a matched geometric inline SVG fallback.
  */
-export function Motiv8XLogo({
+export function Multiv8XLogo({
   variant = 'dark',
   size = 28,
   showWordmark = false,
   subtitle,
   className = '',
-}: Motiv8XLogoProps) {
+}: Multiv8XLogoProps) {
   const [imgFailed, setImgFailed] = useState(false);
-  const src = variant === 'dark' ? '/motiv8x-logo-dark.png' : '/motiv8x-logo-light.png';
+  const src = variant === 'dark' ? '/multiv8x-logo-dark.png' : '/multiv8x-logo-light.png';
   const wordmarkColor = variant === 'dark' ? 'text-white' : 'text-[#14171D]';
   const subtitleColor = variant === 'dark' ? 'text-slate-400' : 'text-slate-500';
 
   return (
     <span className={`inline-flex items-center gap-2.5 min-w-0 shrink-0 ${className}`}>
       {imgFailed ? (
-        <Motiv8XFallbackSvg variant={variant} size={size} />
+        <Multiv8XFallbackSvg variant={variant} size={size} />
       ) : (
         <img
           src={src}
-          alt="Motiv8X Technology"
+          alt="Multiv8X Technology"
           height={size}
           style={{ height: `${size}px`, width: 'auto' }}
           referrerPolicy="no-referrer"
@@ -85,7 +85,7 @@ export function Motiv8XLogo({
           <span
             className={`block font-display font-bold tracking-tight text-[15px] whitespace-nowrap ${wordmarkColor}`}
           >
-            Motiv8<span className="text-[#E52421]">X</span>
+            Multiv8<span className="text-[#E52421]">X</span>
           </span>
           {subtitle ? (
             <span

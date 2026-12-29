@@ -475,8 +475,8 @@ export function PatientProfilePage() {
       {/* Facebook-Style Profile Header Banner */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {/* Cover Banner */}
-        <div className="relative h-28 sm:h-36 motiv8x-obsidian-hero px-6 py-4 flex items-start justify-between overflow-hidden">
-          <div className="absolute inset-0 motiv8x-grid-pattern opacity-60 pointer-events-none" aria-hidden="true" />
+        <div className="relative h-28 sm:h-36 multiv8x-obsidian-hero px-6 py-4 flex items-start justify-between overflow-hidden">
+          <div className="absolute inset-0 multiv8x-grid-pattern opacity-60 pointer-events-none" aria-hidden="true" />
           <div className="relative z-10">
             <p className="text-[11px] uppercase tracking-widest font-semibold text-slate-300/90">
               {activeHospital.branding.displayName || activeHospital.name} · Patient Profile

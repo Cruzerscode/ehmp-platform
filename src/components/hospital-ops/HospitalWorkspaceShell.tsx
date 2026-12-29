@@ -29,7 +29,7 @@ import { ROLE_PERMISSIONS } from '../../services/clinicalSafety';
 import { getContrastText, isValidHexColor } from '../../services/formatters';
 import { HospitalNavPage, HospitalStaffRole } from '../../types/hospitalOps';
 import { HospitalMark } from '../ui/HospitalMark';
-import { Motiv8XLogo } from '../ui/Motiv8XLogo';
+import { Multiv8XLogo } from '../ui/Multiv8XLogo';
 import { ToastContainer } from '../ui/ToastContainer';
 import { NetworkSyncStatusPill } from '../ui/NetworkSyncStatusPill';
 import { HospitalGlobalSearch } from './HospitalGlobalSearch';
@@ -120,9 +120,9 @@ export const HOSPITAL_NAV_ITEMS: Array<{
   },
   {
     id: 'staff',
-    label: 'Staff & Audit',
+    label: 'My Shift & Staff',
     Icon: UserCog,
-    allowedRoles: ['hospital_admin'],
+    allowedRoles: ['hospital_admin', 'doctor', 'nurse', 'pharmacist', 'lab_scientist', 'receptionist_cashier'],
   },
 ];
 
@@ -213,7 +213,7 @@ export function HospitalWorkspaceShell({ children }: { children: React.ReactNode
               />
             ) : (
               <span className="w-8 h-8 rounded-lg bg-white/[0.08] border border-white/[0.1] flex items-center justify-center shrink-0">
-                <Motiv8XLogo variant={primaryText === '#FFFFFF' ? 'dark' : 'light'} size={18} />
+                <Multiv8XLogo variant={primaryText === '#FFFFFF' ? 'dark' : 'light'} size={18} />
               </span>
             )}
             {!isCollapsed ? (
@@ -462,7 +462,7 @@ export function HospitalWorkspaceShell({ children }: { children: React.ReactNode
                   </>
                 ) : (
                   <>
-                    This module is currently turned off in <strong>{displayName}</strong>&apos;s subscription entitlements. Enable it in the EHMP Control Plane under <strong>Hospitals → Modules</strong> to unlock operational workflows.
+                    This module is currently turned off in <strong>{displayName}</strong>&apos;s subscription entitlements. Enable it in the Multiv8X Control Plane under <strong>Hospitals → Modules</strong> to unlock operational workflows.
                   </>
                 )}
               </p>

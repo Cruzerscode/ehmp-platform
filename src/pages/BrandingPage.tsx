@@ -12,7 +12,7 @@ import { HospitalMark } from '../components/ui/HospitalMark';
 import { PageHeader } from '../components/ui/PageHeader';
 
 const PRESET_PALETTES = [
-  { label: 'Motiv8X Obsidian', primary: '#0B0D10', secondary: '#14171D', accent: '#E52421' },
+  { label: 'Multiv8X Obsidian', primary: '#0B0D10', secondary: '#14171D', accent: '#E52421' },
   { label: 'Deep Navy', primary: '#0B1628', secondary: '#1C3152', accent: '#1D4ED8' },
   { label: 'Clinical Teal', primary: '#0F3D3E', secondary: '#1B5E63', accent: '#0D9488' },
   { label: 'Slate Blue', primary: '#1E293B', secondary: '#334155', accent: '#0369A1' },

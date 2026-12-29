@@ -54,6 +54,7 @@ function normalizeTenantRecord(data: TenantOperationalData): TenantOperationalDa
       ? Array.from(new Set<HospitalStaffRole>(['hospital_admin', ...data.inventoryVisibleRoles]))
       : [...DEFAULT_INVENTORY_VISIBLE_ROLES],
     posShiftLogs: Array.isArray(data.posShiftLogs) ? data.posShiftLogs : [],
+    shiftLogs: Array.isArray(data.shiftLogs) ? data.shiftLogs : [],
     auditLogs: Array.isArray(data.auditLogs) ? data.auditLogs : [],
     dischargeSummaries: Array.isArray(data.dischargeSummaries) ? data.dischargeSummaries : [],
   };

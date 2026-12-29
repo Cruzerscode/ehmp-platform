@@ -7,7 +7,6 @@ import {
   Minus,
   Plus,
   Receipt,
-  Search,
   ShieldCheck,
   ShoppingCart,
   Trash2,
@@ -32,6 +31,10 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
 import { Tabs } from '../../components/ui/Tabs';
 import { ReceiptPrintModal } from '../../components/hospital-ops/PrintableDocumentModal';
+import {
+  filterInventoryItems,
+  InventorySearchControls,
+} from '../../components/hospital-ops/InventorySearchControls';
 
 export function HospitalBillingPage() {
   const {
@@ -78,6 +81,7 @@ export function HospitalBillingPage() {
   const [newPtDob, setNewPtDob] = useState('1995-01-01');
   const [newPtHmo, setNewPtHmo] = useState<InsuranceProvider>('Self-Pay');
   const [posMedSearch, setPosMedSearch] = useState('');
+  const [posMedCategory, setPosMedCategory] = useState('All');
   const [posCart, setPosCart] = useState<Array<{ medicationId: string; quantity: number }>>([]);
   const [posPayMethod, setPosPayMethod] = useState<PaymentMethod>('Cash');
   const [posRefNote, setPosRefNote] = useState('');
@@ -85,6 +89,7 @@ export function HospitalBillingPage() {
 
   // Live Inventory Search Tab
   const [invSearch, setInvSearch] = useState('');
+  const [invCategory, setInvCategory] = useState('All');
 
   const summary = useMemo(() => {
     const invoices = activeData?.invoices ?? [];
@@ -121,31 +126,12 @@ export function HospitalBillingPage() {
   }, [activeData, posPatientSearch]);
 
   const posFilteredMeds = useMemo(() => {
-    const meds = activeData?.medications ?? [];
-    const q = posMedSearch.trim().toLowerCase();
-    if (!q) return meds;
-    return meds.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.genericName.toLowerCase().includes(q) ||
-        m.sku.toLowerCase().includes(q) ||
-        m.category.toLowerCase().includes(q)
-    );
-  }, [activeData, posMedSearch]);
+    return filterInventoryItems(activeData?.medications ?? [], posMedSearch, posMedCategory);
+  }, [activeData, posMedSearch, posMedCategory]);
 
   const liveFilteredMeds = useMemo(() => {
-    const meds = activeData?.medications ?? [];
-    const q = invSearch.trim().toLowerCase();
-    if (!q) return meds;
-    return meds.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.genericName.toLowerCase().includes(q) ||
-        m.sku.toLowerCase().includes(q) ||
-        m.category.toLowerCase().includes(q) ||
-        m.dosageForm.toLowerCase().includes(q)
-    );
-  }, [activeData, invSearch]);
+    return filterInventoryItems(activeData?.medications ?? [], invSearch, invCategory);
+  }, [activeData, invSearch, invCategory]);
 
   if (!activeHospital || !activeData) return null;
 
@@ -702,14 +688,14 @@ export function HospitalBillingPage() {
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                     2. Add Drugs / Consumables to Cart
                   </h3>
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="search"
-                      value={posMedSearch}
-                      onChange={(e) => setPosMedSearch(e.target.value)}
-                      placeholder="Search live inventory by drug name, consumable, or SKU..."
-                      className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md"
+                  <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
+                    <InventorySearchControls
+                      medications={activeData.medications}
+                      query={posMedSearch}
+                      onQueryChange={setPosMedSearch}
+                      selectedCategory={posMedCategory}
+                      onCategoryChange={setPosMedCategory}
+                      filteredCount={posFilteredMeds.length}
                     />
                   </div>
                   {posFilteredMeds.length === 0 ? (
@@ -898,64 +884,72 @@ export function HospitalBillingPage() {
             </div>
           ) : (
             <div>
-              <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-                <div className="relative w-full sm:w-80">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={invSearch}
-                    onChange={(e) => setInvSearch(e.target.value)}
-                    placeholder="Search live drugs, consumables, or SKU..."
-                    className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-300 rounded-md"
-                  />
-                </div>
-                <span className="text-xs text-slate-500 font-mono">
-                  {liveFilteredMeds.length} item(s)
-                </span>
-              </div>
+              <InventorySearchControls
+                medications={activeData.medications}
+                query={invSearch}
+                onQueryChange={setInvSearch}
+                selectedCategory={invCategory}
+                onCategoryChange={setInvCategory}
+                filteredCount={liveFilteredMeds.length}
+              />
               {liveFilteredMeds.length === 0 ? (
                 <EmptyState
                   icon={<Receipt className="w-5 h-5" />}
                   title="No matching inventory items"
-                  description="Try a different search term or ask the Hospital Admin to stock items."
+                  description="Try a different search term or category filter, or ask the Hospital Admin to stock items."
                 />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50/70 text-[12px] font-medium text-slate-500">
-                        <th className="py-3 px-5">SKU / Item</th>
+                        <th className="py-3 px-5">SKU / Item &amp; Category</th>
                         <th className="py-3 px-3">Form</th>
-                        <th className="py-3 px-3 hidden md:table-cell">Expiry</th>
-                        <th className="py-3 px-3 text-right">In Stock</th>
+                        <th className="py-3 px-3 hidden md:table-cell">Batch / Expiry</th>
+                        <th className="py-3 px-3">Stock Level</th>
                         <th className="py-3 px-5 text-right">Unit Price ({currency})</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-[13.5px]">
-                      {liveFilteredMeds.map((med) => (
-                        <tr key={med.id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-5">
-                            <p className="font-medium text-[#0F172A]">
-                              {med.name} <span className="font-normal text-slate-500">{med.strength}</span>
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              <span className="font-mono">{med.sku}</span> · {med.genericName}
-                            </p>
-                          </td>
-                          <td className="py-3 px-3 text-xs text-slate-600">{med.dosageForm}</td>
-                          <td className="py-3 px-3 text-xs font-mono text-slate-500 hidden md:table-cell">
-                            {formatDate(med.expiryDate)}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono text-xs tabular-nums">
-                            <span className={med.stockQuantity <= med.reorderLevel ? 'text-amber-700 font-semibold' : 'text-[#0F172A]'}>
-                              {med.stockQuantity}
-                            </span>
-                          </td>
-                          <td className="py-3 px-5 text-right font-mono text-sm font-semibold tabular-nums text-[#0F172A]">
-                            {formatCurrency(med.unitPrice, currency)}
-                          </td>
-                        </tr>
-                      ))}
+                      {liveFilteredMeds.map((med) => {
+                        const outOfStock = med.stockQuantity <= 0;
+                        const low = !outOfStock && med.stockQuantity <= med.reorderLevel;
+                        return (
+                          <tr key={med.id} className="hover:bg-slate-50/70">
+                            <td className="py-3 px-5">
+                              <p className="font-medium text-[#0F172A]">
+                                {med.name} <span className="font-normal text-slate-500">{med.strength}</span>
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                <span className="font-mono">{med.sku}</span> · {med.genericName} · {med.category}
+                              </p>
+                            </td>
+                            <td className="py-3 px-3 text-xs text-slate-600">{med.dosageForm}</td>
+                            <td className="py-3 px-3 text-xs font-mono text-slate-500 hidden md:table-cell">
+                              <p>{med.batchNumber}</p>
+                              <p className="text-slate-400">Exp {formatDate(med.expiryDate)}</p>
+                            </td>
+                            <td className="py-3 px-3">
+                              {outOfStock ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+                                  Out of Stock
+                                </span>
+                              ) : low ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                                  Low Stock ({med.stockQuantity})
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                                  In Stock ({med.stockQuantity})
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-5 text-right font-mono text-sm font-semibold tabular-nums text-[#0F172A]">
+                              {formatCurrency(med.unitPrice, currency)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

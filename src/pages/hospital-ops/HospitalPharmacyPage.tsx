@@ -7,7 +7,6 @@ import {
   Pill,
   Plus,
   Receipt,
-  Search,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
@@ -22,6 +21,10 @@ import { Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusIndicator } from '../../components/ui/StatusIndicator';
 import { Tabs } from '../../components/ui/Tabs';
+import {
+  filterInventoryItems,
+  InventorySearchControls,
+} from '../../components/hospital-ops/InventorySearchControls';
 
 export function HospitalPharmacyPage() {
   const {
@@ -37,6 +40,7 @@ export function HospitalPharmacyPage() {
     activeRole === 'hospital_admin' || activeRole === 'pharmacist' || activeRole === 'lab_scientist';
   const [tab, setTab] = useState<'queue' | 'inventory'>('queue');
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [dispenseError, setDispenseError] = useState<string | null>(null);
   const [allergyReviewTarget, setAllergyReviewTarget] = useState<{
     rx: PrescriptionOrder;
@@ -64,16 +68,8 @@ export function HospitalPharmacyPage() {
 
   const filteredMeds = useMemo(() => {
     if (!activeData) return [];
-    const q = search.trim().toLowerCase();
-    if (!q) return activeData.medications;
-    return activeData.medications.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.genericName.toLowerCase().includes(q) ||
-        m.sku.toLowerCase().includes(q) ||
-        m.category.toLowerCase().includes(q)
-    );
-  }, [activeData, search]);
+    return filterInventoryItems(activeData.medications, search, categoryFilter);
+  }, [activeData, search, categoryFilter]);
 
   if (!activeData) return null;
 
@@ -214,18 +210,6 @@ export function HospitalPharmacyPage() {
               { id: 'inventory', label: 'Drug Inventory', count: canViewInventory ? activeData.medications.length : undefined },
             ]}
           />
-          {tab === 'inventory' && canViewInventory ? (
-            <div className="relative w-full sm:w-64 py-2">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search medication or SKU..."
-                className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-300 rounded-md"
-              />
-            </div>
-          ) : null}
         </div>
 
         {tab === 'queue' ? (
@@ -374,91 +358,110 @@ export function HospitalPharmacyPage() {
               The Hospital Administrator has disabled inventory and price list visibility for your role.
             </p>
           </div>
-        ) : filteredMeds.length === 0 ? (
-          <EmptyState
-            icon={<Pill className="w-5 h-5" />}
-            title={activeData.medications.length === 0 ? 'No medications in inventory yet' : 'No matching medications'}
-            description={
-              activeData.medications.length === 0
-                ? 'Add medications with batch numbers, expiry dates, and NGN unit prices to start dispensing e-prescriptions.'
-                : 'Adjust your search query to locate stock items.'
-            }
-            action={
-              perms.canManagePharmacy && activeData.medications.length === 0 ? (
-                <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setAddMedOpen(true)}>
-                  Add First Medication
-                </Button>
-              ) : undefined
-            }
-          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-[12px] font-medium text-slate-500">
-                  <th className="py-3 px-5">Medication</th>
-                  <th className="py-3 px-3 hidden md:table-cell">Batch / Expiry</th>
-                  <th className="py-3 px-3 text-right">Unit Price</th>
-                  <th className="py-3 px-3 text-right">In Stock</th>
-                  <th className="py-3 px-3">Stock Health</th>
-                  <th className="py-3 px-5 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-[13.5px]">
-                {filteredMeds.map((med) => {
-                  const low = med.stockQuantity <= med.reorderLevel;
-                  return (
-                    <tr key={med.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-5">
-                        <p className="font-medium text-[#0F172A]">
-                          {med.name} <span className="text-slate-500 font-normal">{med.strength}</span>
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {med.genericName} · {med.dosageForm} · <span className="font-mono">{med.sku}</span>
-                        </p>
-                      </td>
-                      <td className="py-3 px-3 font-mono text-xs text-slate-600 hidden md:table-cell">
-                        <p>{med.batchNumber}</p>
-                        <p className="text-slate-400">Exp {formatDate(med.expiryDate)}</p>
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-[#0F172A]">
-                        {formatCurrency(med.unitPrice, activeData.currency)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold text-[#0F172A]">
-                        {med.stockQuantity}
-                      </td>
-                      <td className="py-3 px-3">
-                        {low ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
-                            <AlertTriangle className="w-3.5 h-3.5" />
-                            Low stock (min {med.reorderLevel})
-                          </span>
-                        ) : (
-                          <StatusIndicator status="active" customLabel="Optimal" compact />
-                        )}
-                      </td>
-                      <td className="py-3 px-5 text-right">
-                        {perms.canManagePharmacy ? (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => {
-                              setRestockTarget(med);
-                              setRestockQty('100');
-                              setRestockBatch(med.batchNumber);
-                            }}
-                          >
-                            + Restock
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-slate-400">View only</span>
-                        )}
-                      </td>
+          <div>
+            <InventorySearchControls
+              medications={activeData.medications}
+              query={search}
+              onQueryChange={setSearch}
+              selectedCategory={categoryFilter}
+              onCategoryChange={setCategoryFilter}
+              filteredCount={filteredMeds.length}
+            />
+            {filteredMeds.length === 0 ? (
+              <EmptyState
+                icon={<Pill className="w-5 h-5" />}
+                title={activeData.medications.length === 0 ? 'No medications in inventory yet' : 'No matching medications'}
+                description={
+                  activeData.medications.length === 0
+                    ? 'Add medications with batch numbers, expiry dates, and NGN unit prices to start dispensing e-prescriptions.'
+                    : 'Adjust your search query or category filter to locate stock items.'
+                }
+                action={
+                  perms.canManagePharmacy && activeData.medications.length === 0 ? (
+                    <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setAddMedOpen(true)}>
+                      Add First Medication
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50/70 text-[12px] font-medium text-slate-500">
+                      <th className="py-3 px-5">Medication &amp; Category</th>
+                      <th className="py-3 px-3 hidden md:table-cell">Batch / Expiry</th>
+                      <th className="py-3 px-3 text-right">Unit Price ({activeData.currency})</th>
+                      <th className="py-3 px-3 text-right">In Stock</th>
+                      <th className="py-3 px-3">Stock Level</th>
+                      <th className="py-3 px-5 text-right">Action</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-[13.5px]">
+                    {filteredMeds.map((med) => {
+                      const outOfStock = med.stockQuantity <= 0;
+                      const low = !outOfStock && med.stockQuantity <= med.reorderLevel;
+                      return (
+                        <tr key={med.id} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-5">
+                            <p className="font-medium text-[#0F172A]">
+                              {med.name} <span className="text-slate-500 font-normal">{med.strength}</span>
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {med.genericName} · {med.category} · {med.dosageForm} · <span className="font-mono">{med.sku}</span>
+                            </p>
+                          </td>
+                          <td className="py-3 px-3 font-mono text-xs text-slate-600 hidden md:table-cell">
+                            <p>{med.batchNumber}</p>
+                            <p className="text-slate-400">Exp {formatDate(med.expiryDate)}</p>
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono text-sm font-semibold tabular-nums text-[#0F172A]">
+                            {formatCurrency(med.unitPrice, activeData.currency)}
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold text-[#0F172A]">
+                            {med.stockQuantity}
+                          </td>
+                          <td className="py-3 px-3">
+                            {outOfStock ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+                                Out of Stock
+                              </span>
+                            ) : low ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                                Low Stock ({med.stockQuantity})
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                                Optimal
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-5 text-right">
+                            {perms.canManagePharmacy ? (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => {
+                                  setRestockTarget(med);
+                                  setRestockQty('100');
+                                  setRestockBatch(med.batchNumber);
+                                }}
+                              >
+                                + Restock
+                              </Button>
+                            ) : (
+                              <span className="text-xs text-slate-400">View only</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </div>
