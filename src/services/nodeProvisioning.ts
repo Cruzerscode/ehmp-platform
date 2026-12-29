@@ -309,13 +309,182 @@ export function generateHospitalNodeInstallerContent(
   return batLines.join('\r\n') + '\r\n';
 }
 
-export function downloadHospitalNodeInstaller(
+export function buildHospitalPackageFilename(hospital: Pick<HospitalRecord, 'tenantCode'>): string {
+  return `Multiv8X-Hospital-${sanitizeInstallerCode(hospital.tenantCode)}.zip`;
+}
+
+export function generateStartHospitalServerBat(hospital: Pick<HospitalRecord, 'tenantCode' | 'name'>): string {
+  const safeCode = sanitizeInstallerCode(hospital.tenantCode);
+  return [
+    '@echo off',
+    'setlocal EnableExtensions',
+    'cd /d "%~dp0"',
+    `title Multiv8X Hospital Server - ${safeCode}`,
+    'echo.',
+    'echo ====================================================================',
+    `echo   Multiv8X Technology - Hospital LAN Server (${safeCode})`,
+    'echo ====================================================================',
+    'echo.',
+    'where node >nul 2>&1',
+    'if %errorLevel% neq 0 (',
+    '    echo [ERROR] Node.js LTS is not installed. Please install from https://nodejs.org',
+    '    pause',
+    '    exit /b 1',
+    ')',
+    'if not exist "node_modules" (',
+    '    echo [..] Installing dependencies (first run only)...',
+    '    call npm install --legacy-peer-deps',
+    '    if %errorLevel% neq 0 (',
+    '        echo [ERROR] npm install failed.',
+    '        pause',
+    '        exit /b %errorLevel%',
+    '    )',
+    ')',
+    'if not exist "dist\\index.html" (',
+    '    echo [..] Building production hospital portal (first run only)...',
+    '    call npm run build',
+    '    if %errorLevel% neq 0 (',
+    '        echo [ERROR] Production build failed.',
+    '        pause',
+    '        exit /b %errorLevel%',
+    '    )',
+    ')',
+    'set "PORT=3000"',
+    'echo [OK] Starting server at http://localhost:3000 ...',
+    'echo Keep this window open while hospital workstations are in use.',
+    'echo.',
+    'call npm start',
+    'pause',
+    '',
+  ].join('\r\n');
+}
+
+export function generateHospitalInstallReadme(hospital: HospitalRecord): string {
+  const safeCode = sanitizeInstallerCode(hospital.tenantCode);
+  const admin = hospital.administrators[0];
+  return [
+    '====================================================================',
+    `  Multiv8X Technology - Complete Hospital Platform Package`,
+    `  Facility : ${hospital.name}`,
+    `  Code     : ${safeCode}`,
+    `  Location : ${hospital.city}, ${hospital.country}`,
+    `  Packaged : ${new Date().toISOString()}`,
+    '====================================================================',
+    '',
+    'WHAT IS INCLUDED IN THIS PACKAGE',
+    '--------------------------------',
+    `1. Setup-Multiv8X-${safeCode}.bat`,
+    '   One-click automated Windows Host PC installer (Firewall + Auto-Start',
+    '   on boot + Desktop shortcut + pre-seeded database verification).',
+    '2. Start-Hospital-Server.bat',
+    '   Simple manual launcher to run the server in a visible console window.',
+    '3. installer/Install-Multiv8X.bat & installer/setup-hospital.ps1',
+    '   Standard provisioning scripts for IT technicians.',
+    '4. data/hospital-node.json',
+    `   Runtime tenant lock configured exclusively for ${safeCode}.`,
+    '5. data/multiv8x-hospital-db.json',
+    '   Pre-seeded offline-ready database containing this hospital\'s branding,',
+    '   enabled clinical modules, subscription plan, licence, administrators,',
+    '   and operational snapshot (works with 0% internet on first boot).',
+    '6. .env',
+    '   Public runtime configuration for this hospital portal.',
+    '7. Complete Multiv8X platform files (dist/, src/, public/, server.ts,',
+    '   package.json, vite.config.ts, tsconfig.json).',
+    '',
+    'PREREQUISITES',
+    '-------------',
+    '- Windows 10 / 11 PC (Host Server PC connected to hospital Wi-Fi / LAN)',
+    '- Node.js LTS (v20 or newer): https://nodejs.org',
+    '',
+    'QUICK 3-STEP INSTALLATION',
+    '-------------------------',
+    '1. Extract this ENTIRE ZIP folder to a permanent location such as:',
+    `   C:\\Multiv8X-${safeCode}\\`,
+    `2. Right-click "Setup-Multiv8X-${safeCode}.bat" and choose "Run as administrator".`,
+    '   (On first run, if node_modules is missing, the installer automatically',
+    '   installs dependencies and prepares the production bundle.)',
+    '3. Once complete, the installer prints your Hospital LAN URL, e.g.:',
+    '   http://192.168.1.50:3000',
+    '   Open that URL in Chrome/Edge on every Reception, Doctor, Nurse,',
+    '   Pharmacy, and Lab computer connected to the same Wi-Fi/LAN router.',
+    '',
+    'MANUAL START (ALTERNATIVE)',
+    '--------------------------',
+    'Double-click "Start-Hospital-Server.bat" inside this folder and keep the',
+    'window open while staff are using the portal.',
+    '',
+    'INITIAL HOSPITAL ADMIN SIGN-IN',
+    '------------------------------',
+    `Hospital Portal URL  : http://localhost:3000`,
+    admin ? `Primary Administrator: ${admin.name} (${admin.email})` : 'Primary Administrator: See Hospital Staff directory',
+    'Initial Admin Pass   : admin (change immediately after first login)',
+    '',
+    'AUTOMATIC DAILY BACKUPS',
+    '-----------------------',
+    'All local database saves automatically create daily backup snapshots in:',
+    '  data\\backups\\multiv8x-backup-YYYY-MM-DD.json',
+    'Snapshots older than 14 days are rotated automatically.',
+    '',
+    'SUPPORT',
+    '-------',
+    'Multiv8X Technology Support: ops@multiv8x.com',
+    '====================================================================',
+    '',
+  ].join('\r\n');
+}
+
+export function buildHospitalBundlePayload(
   hospital: HospitalRecord,
   options: NodeProvisioningOptions = {}
-): string {
-  const filename = buildHospitalNodeInstallerFilename(hospital);
-  const content = generateHospitalNodeInstallerContent(hospital, options);
-  const blob = new Blob([content], { type: 'application/octet-stream' });
+) {
+  const safeCode = sanitizeInstallerCode(hospital.tenantCode);
+  const nowIso = new Date().toISOString();
+
+  const nodeConfig = {
+    defaultTenantCode: safeCode,
+    hospitalId: hospital.id,
+    hospitalName: hospital.name,
+  };
+
+  const baseControlPlane = createInitialSeedState();
+  const controlPlane = {
+    ...baseControlPlane,
+    hospitals: [hospital],
+  };
+  const opsData = options.existingOpsData ?? bootstrapTenantData(hospital);
+  const seedDb = {
+    version: 1,
+    updatedAt: nowIso,
+    sourceClientId: 'hospital-bundle-seed',
+    controlPlane,
+    hospitalOps: {
+      [hospital.id]: opsData,
+    },
+  };
+
+  const supabaseUrl = getPublicEnvValue('VITE_SUPABASE_URL');
+  const supabaseAnonKey = getPublicEnvValue('VITE_SUPABASE_ANON_KEY');
+  const envLines: string[] = [];
+  if (supabaseUrl) envLines.push(`VITE_SUPABASE_URL=${supabaseUrl}`);
+  if (supabaseAnonKey) envLines.push(`VITE_SUPABASE_ANON_KEY=${supabaseAnonKey}`);
+  envLines.push(`VITE_DEFAULT_TENANT_CODE=${safeCode}`);
+
+  return {
+    tenantCode: safeCode,
+    hospitalId: hospital.id,
+    hospitalName: hospital.name,
+    hospitalCity: hospital.city,
+    hospitalCountry: hospital.country,
+    nodeConfigJson: JSON.stringify(nodeConfig, null, 2),
+    seedDbJson: JSON.stringify(seedDb),
+    envContent: envLines.join('\r\n') + '\r\n',
+    installerBatContent: generateHospitalNodeInstallerContent(hospital, options),
+    startServerBatContent: generateStartHospitalServerBat(hospital),
+    readmeContent: generateHospitalInstallReadme(hospital),
+  };
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -323,6 +492,62 @@ export function downloadHospitalNodeInstaller(
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function downloadHospitalNodeInstaller(
+  hospital: HospitalRecord,
+  options: NodeProvisioningOptions = {}
+): string {
+  const filename = buildHospitalNodeInstallerFilename(hospital);
+  const content = generateHospitalNodeInstallerContent(hospital, options);
+  const blob = new Blob([content], { type: 'application/octet-stream' });
+  triggerBlobDownload(blob, filename);
   return filename;
+}
+
+/**
+ * Downloads the complete standalone hospital platform package (.zip),
+ * including the app files, server, installer scripts, pre-seeded hospital
+ * database, node configuration, .env, and README-INSTALL.txt.
+ */
+export async function downloadHospitalFullBundle(
+  hospital: HospitalRecord,
+  options: NodeProvisioningOptions = {}
+): Promise<{ filename: string; fullServerBundle: boolean }> {
+  const filename = buildHospitalPackageFilename(hospital);
+  const payload = buildHospitalBundlePayload(hospital, options);
+
+  // Preferred path: real server-side ZIP containing full platform files (dist/, src/, public/, server.ts, installer/)
+  try {
+    const res = await fetch('/api/export-hospital-bundle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/zip')) {
+      const blob = await res.blob();
+      triggerBlobDownload(blob, filename);
+      return { filename, fullServerBundle: true };
+    }
+  } catch {
+    // Fall back to client-side provisioning ZIP if running on static host without backend bundler
+  }
+
+  // Fallback path: browser-built ZIP with all unique hospital config, pre-seeded DB, installers, and README
+  const { strToU8, zipSync } = await import('fflate');
+  const prefix = `Multiv8X-${payload.tenantCode}`;
+  const zipped = zipSync({
+    [`${prefix}/Setup-Multiv8X-${payload.tenantCode}.bat`]: strToU8(payload.installerBatContent),
+    [`${prefix}/Start-Hospital-Server.bat`]: strToU8(payload.startServerBatContent),
+    [`${prefix}/README-INSTALL.txt`]: strToU8(payload.readmeContent),
+    [`${prefix}/.env`]: strToU8(payload.envContent),
+    [`${prefix}/data/hospital-node.json`]: strToU8(payload.nodeConfigJson),
+    [`${prefix}/data/multiv8x-hospital-db.json`]: strToU8(payload.seedDbJson),
+  });
+  const blob = new Blob([new Uint8Array(zipped)], { type: 'application/zip' });
+  triggerBlobDownload(blob, filename);
+  return { filename, fullServerBundle: false };
 }

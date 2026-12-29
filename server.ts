@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { buildHospitalBundleZip, validateBundleRequestBody } from './serverBundle';
 
 interface LanDatabaseFile {
   version: number;
@@ -275,6 +276,29 @@ app.post('/api/state', (req: Request, res: Response) => {
     });
   } catch {
     res.status(500).json({ ok: false, error: 'Failed to save local hospital database.' });
+  }
+});
+
+app.post('/api/export-hospital-bundle', (req: Request, res: Response) => {
+  const validated = validateBundleRequestBody(req.body);
+  if (!validated.ok) {
+    res.status(400).json({ ok: false, error: validated.error });
+    return;
+  }
+
+  try {
+    const { filename, buffer, includedDist } = buildHospitalBundleZip(
+      process.cwd(),
+      validated.payload
+    );
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Bundle-Includes-Dist', includedDist ? 'true' : 'false');
+    res.status(200).send(buffer);
+  } catch {
+    res.status(500).json({ ok: false, error: 'Failed to build hospital platform package.' });
   }
 });
 

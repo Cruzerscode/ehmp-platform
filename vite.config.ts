@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {buildHospitalBundleZip, validateBundleRequestBody} from './serverBundle';
 
 export default defineConfig(() => {
   return {
@@ -68,6 +69,58 @@ export default defineConfig(() => {
                   hospitalOps: null,
                 })
               );
+              return;
+            }
+            if (
+              req.method === 'POST' &&
+              (url === '/api/export-hospital-bundle' || url.startsWith('/api/export-hospital-bundle?'))
+            ) {
+              const MAX_BYTES = 15 * 1024 * 1024;
+              const chunks: Buffer[] = [];
+              let totalBytes = 0;
+              let aborted = false;
+
+              req.on('data', (chunk: Buffer) => {
+                totalBytes += chunk.length;
+                if (totalBytes > MAX_BYTES) {
+                  aborted = true;
+                  res.statusCode = 413;
+                  res.setHeader('Content-Type', 'application/json');
+                  res.end(JSON.stringify({ ok: false, error: 'Payload exceeds 15MB limit.' }));
+                  req.destroy();
+                  return;
+                }
+                chunks.push(chunk);
+              });
+
+              req.on('end', () => {
+                if (aborted) return;
+                try {
+                  const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+                  const validated = validateBundleRequestBody(parsed);
+                  if (!validated.ok) {
+                    res.statusCode = 400;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ ok: false, error: validated.error }));
+                    return;
+                  }
+                  const { filename, buffer, includedDist } = buildHospitalBundleZip(
+                    process.cwd(),
+                    validated.payload
+                  );
+                  res.statusCode = 200;
+                  res.setHeader('Content-Type', 'application/zip');
+                  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+                  res.setHeader('Cache-Control', 'no-store');
+                  res.setHeader('X-Content-Type-Options', 'nosniff');
+                  res.setHeader('X-Bundle-Includes-Dist', includedDist ? 'true' : 'false');
+                  res.end(buffer);
+                } catch {
+                  res.statusCode = 500;
+                  res.setHeader('Content-Type', 'application/json');
+                  res.end(JSON.stringify({ ok: false, error: 'Failed to build hospital platform package.' }));
+                }
+              });
               return;
             }
             next();

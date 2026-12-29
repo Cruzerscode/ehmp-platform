@@ -6,6 +6,8 @@ import {
   ExternalLink,
   Eye,
   Link2,
+  Loader2,
+  Package,
   Palette,
   PauseCircle,
   PlayCircle,
@@ -31,6 +33,8 @@ import {
 import { buildHospitalPortalUrl, copyHospitalPortalUrl } from '../../services/portalLink';
 import {
   buildHospitalNodeInstallerFilename,
+  buildHospitalPackageFilename,
+  downloadHospitalFullBundle,
   downloadHospitalNodeInstaller,
 } from '../../services/nodeProvisioning';
 import { BillingCycle, HospitalAdministrator, HospitalRecord } from '../../types/ehmp';
@@ -72,6 +76,27 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
   } = useEHMP();
   const { launchHospital, previewHospitalPortal, getHospitalOpsData } = useHospitalOps();
   const liveOpsData = getHospitalOpsData(hospital.id);
+  const [bundlingHospital, setBundlingHospital] = useState(false);
+
+  const handleDownloadFullBundle = async () => {
+    setBundlingHospital(true);
+    try {
+      const { filename, fullServerBundle } = await downloadHospitalFullBundle(hospital, {
+        existingOpsData: liveOpsData,
+      });
+      notify(
+        'success',
+        fullServerBundle ? 'Complete hospital package downloaded' : 'Hospital setup package downloaded',
+        fullServerBundle
+          ? `Saved ${filename} with the full platform, installer scripts, pre-seeded database, and README.`
+          : `Saved ${filename} with hospital installer, configuration, and pre-seeded offline database.`
+      );
+    } catch {
+      notify('error', 'Download failed', `Could not package ${hospital.name}. Please try again.`);
+    } finally {
+      setBundlingHospital(false);
+    }
+  };
   const onDutyStaff = useMemo(
     () => (liveOpsData?.staff ?? []).filter((s) => s.isOnDuty && s.status !== 'suspended'),
     [liveOpsData]
@@ -225,6 +250,21 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
               </Button>
               <Button
                 variant="secondary"
+                disabled={bundlingHospital}
+                icon={
+                  bundlingHospital ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Package className="w-3.5 h-3.5 text-[#E52421]" />
+                  )
+                }
+                title={`Download complete standalone ${hospital.name} platform (${buildHospitalPackageFilename(hospital)}) including app files, installers, pre-seeded offline DB, and README`}
+                onClick={() => void handleDownloadFullBundle()}
+              >
+                {bundlingHospital ? 'Bundling Hospital...' : 'Download Hospital (.zip)'}
+              </Button>
+              <Button
+                variant="secondary"
                 icon={<Download className="w-3.5 h-3.5" />}
                 title={`1. Cloud: Share /hospital/${hospital.tenantCode} · 2. On-Prem/LAN: Run ${buildHospitalNodeInstallerFilename(hospital)} in the Master folder · 3. Admin Login: Select Primary Admin, password "admin"`}
                 onClick={() => {
@@ -238,7 +278,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
                   );
                 }}
               >
-                Download Hospital Server Installer (.bat)
+                Installer Script Only (.bat)
               </Button>
               <a
                 href={buildHospitalPortalUrl(hospital)}
@@ -797,23 +837,40 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
                   Deploy {hospital.name} instantly via cloud link or a pre-seeded offline-ready Windows Host PC installer.
                 </p>
               </div>
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Download className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  const filename = downloadHospitalNodeInstaller(hospital, {
-                    existingOpsData: liveOpsData,
-                  });
-                  notify(
-                    'success',
-                    'Hospital Node Installer downloaded',
-                    `Saved ${filename} with pre-seeded offline data for ${hospital.name}.`
-                  );
-                }}
-              >
-                Download Hospital Server Installer (.bat)
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={bundlingHospital}
+                  icon={
+                    bundlingHospital ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Package className="w-3.5 h-3.5" />
+                    )
+                  }
+                  onClick={() => void handleDownloadFullBundle()}
+                >
+                  {bundlingHospital ? 'Bundling...' : 'Download Hospital (.zip)'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Download className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    const filename = downloadHospitalNodeInstaller(hospital, {
+                      existingOpsData: liveOpsData,
+                    });
+                    notify(
+                      'success',
+                      'Hospital Node Installer downloaded',
+                      `Saved ${filename} with pre-seeded offline data for ${hospital.name}.`
+                    );
+                  }}
+                >
+                  Installer Only (.bat)
+                </Button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">

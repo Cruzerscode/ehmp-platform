@@ -11,6 +11,8 @@ import {
   ExternalLink,
   Eye,
   Link2,
+  Loader2,
+  Package,
   Plus,
   Search,
 } from 'lucide-react';
@@ -26,6 +28,7 @@ import {
   hasCustomBillingAmount,
 } from '../services/formatters';
 import { buildCleanHospitalPortalUrl, buildHospitalPortalUrl, copyHospitalPortalUrl } from '../services/portalLink';
+import { downloadHospitalFullBundle } from '../services/nodeProvisioning';
 import { DeploymentType, HospitalRecord, HospitalStatus } from '../types/ehmp';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -42,7 +45,7 @@ const PAGE_SIZE = 7;
 
 export function HospitalsPage() {
   const { state, selectedHospitalId, setSelectedHospitalId, notify } = useEHMP();
-  const { launchHospital, previewHospitalPortal } = useHospitalOps();
+  const { launchHospital, previewHospitalPortal, getHospitalOpsData } = useHospitalOps();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | HospitalStatus>('all');
   const [deployFilter, setDeployFilter] = useState<'all' | DeploymentType>('all');
@@ -53,6 +56,7 @@ export function HospitalsPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingHospital, setEditingHospital] = useState<HospitalRecord | null>(null);
+  const [downloadingHospitalId, setDownloadingHospitalId] = useState<string | null>(null);
 
   const selectedHospital = useMemo(
     () => state.hospitals.find((h) => h.id === selectedHospitalId) ?? null,
@@ -162,6 +166,27 @@ export function HospitalsPage() {
       notify('success', 'Portal link copied', `${hospital.name} self-contained portal URL copied to clipboard.`);
     } else {
       notify('info', 'Portal link ready', url);
+    }
+  };
+
+  const handleDownloadHospitalBundle = async (hospital: HospitalRecord) => {
+    setDownloadingHospitalId(hospital.id);
+    try {
+      const liveOpsData = getHospitalOpsData(hospital.id);
+      const { filename, fullServerBundle } = await downloadHospitalFullBundle(hospital, {
+        existingOpsData: liveOpsData,
+      });
+      notify(
+        'success',
+        fullServerBundle ? 'Complete hospital package downloaded' : 'Hospital setup package downloaded',
+        fullServerBundle
+          ? `Saved ${filename} with the full platform, installer scripts, pre-seeded database, and README.`
+          : `Saved ${filename} with hospital installer, configuration, and pre-seeded offline database.`
+      );
+    } catch {
+      notify('error', 'Download failed', `Could not package ${hospital.name}. Please try again.`);
+    } finally {
+      setDownloadingHospitalId(null);
     }
   };
 
@@ -421,6 +446,22 @@ export function HospitalsPage() {
                             onClick={() => launchHospital(hospital.id)}
                           >
                             Launch Hospital Workspace
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={downloadingHospitalId === hospital.id}
+                            icon={
+                              downloadingHospitalId === hospital.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Package className="w-3.5 h-3.5 text-[#E52421]" />
+                              )
+                            }
+                            onClick={() => void handleDownloadHospitalBundle(hospital)}
+                            title={`Download complete standalone ${hospital.name} platform package (.zip) with installer and pre-seeded database`}
+                          >
+                            {downloadingHospitalId === hospital.id ? 'Bundling...' : 'Download Hospital'}
                           </Button>
                           <Button
                             size="sm"
