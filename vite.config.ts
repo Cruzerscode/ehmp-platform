@@ -34,6 +34,12 @@ export default defineConfig(() => {
           if (process.env.VITE_LAN_API_TARGET) return;
           server.middlewares.use((req, res, next) => {
             const url = req.url || '';
+            if (url === '/api/node-config' || url.startsWith('/api/node-config?')) {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ defaultTenantCode: null }));
+              return;
+            }
             if (url === '/api/lan-info' || url.startsWith('/api/lan-info?')) {
               res.statusCode = 200;
               res.setHeader('Content-Type', 'application/json');

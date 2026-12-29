@@ -86,6 +86,7 @@ import {
 } from '../services/portalLink';
 import {
   extractPortalTenantCodeFromLocation,
+  isSuperAdminRouteFromLocation,
   matchesHospitalPortalCode,
   normalizeTenantCode,
 } from '../services/portalUrl';
@@ -427,7 +428,22 @@ function appendOrCreateInvoice(
   };
 }
 
-export function HospitalOpsProvider({ children }: { children: React.ReactNode }) {
+interface HospitalOpsProviderProps {
+  children: React.ReactNode;
+  runtimeDefaultTenantCode?: string | null;
+}
+
+function resolveInitialTenantCode(runtimeDefaultTenantCode?: string | null): string | null {
+  const fromUrl = extractPortalTenantCodeFromLocation();
+  if (fromUrl) return fromUrl;
+  if (isSuperAdminRouteFromLocation()) return null;
+  return runtimeDefaultTenantCode ? normalizeTenantCode(runtimeDefaultTenantCode) : null;
+}
+
+export function HospitalOpsProvider({
+  children,
+  runtimeDefaultTenantCode = null,
+}: HospitalOpsProviderProps) {
   const {
     state: ehmpState,
     notify,
@@ -445,32 +461,33 @@ export function HospitalOpsProvider({ children }: { children: React.ReactNode })
   const [activePatientProfileId, setActivePatientProfileId] = useState<string | null>(null);
   const [activePatientProfileTab, setActivePatientProfileTab] = useState<string | null>(null);
   const [portalTenantCode, setPortalTenantCode] = useState<string | null>(() =>
-    extractPortalTenantCodeFromLocation()
+    resolveInitialTenantCode(runtimeDefaultTenantCode)
   );
   const [isPortalPreview, setIsPortalPreview] = useState<boolean>(false);
   const [portalReturnUrl, setPortalReturnUrl] = useState<string>('/');
   const [portalLookupState, setPortalLookupState] = useState<'idle' | 'checking' | 'found' | 'not_found'>(() =>
-    extractPortalTenantCodeFromLocation() ? 'checking' : 'idle'
+    resolveInitialTenantCode(runtimeDefaultTenantCode) ? 'checking' : 'idle'
   );
   const [authenticatedStaffId, setAuthenticatedStaffId] = useState<string | null>(null);
   const persistenceMode = useMemo<OpsPersistenceMode>(() => getActiveBackendMode(), []);
 
   useEffect(() => {
     const syncFromUrl = () => {
-      const nextCode = extractPortalTenantCodeFromLocation();
+      const nextCode = resolveInitialTenantCode(runtimeDefaultTenantCode);
       setPortalTenantCode(nextCode);
       if (!nextCode) {
         setIsPortalPreview(false);
         setAuthenticatedStaffId(null);
       }
     };
+    syncFromUrl();
     window.addEventListener('popstate', syncFromUrl);
     window.addEventListener('hashchange', syncFromUrl);
     return () => {
       window.removeEventListener('popstate', syncFromUrl);
       window.removeEventListener('hashchange', syncFromUrl);
     };
-  }, []);
+  }, [runtimeDefaultTenantCode]);
 
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {

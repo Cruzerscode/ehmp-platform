@@ -3,8 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
+import {
+  extractPortalTenantCodeFromLocation,
+  getEnvDefaultTenantCode,
+  isSuperAdminRouteFromLocation,
+  normalizeTenantCode,
+} from './services/portalUrl';
 import { HospitalLoginScreen } from './components/hospital-ops/HospitalLoginScreen';
 import { HospitalPortalNotFound } from './components/hospital-ops/HospitalPortalNotFound';
 import { HospitalWorkspaceShell } from './components/hospital-ops/HospitalWorkspaceShell';
@@ -202,9 +209,84 @@ function WorkspaceSwitch() {
 }
 
 export default function App() {
+  const needsNodeConfigCheck =
+    typeof window !== 'undefined' &&
+    !extractPortalTenantCodeFromLocation() &&
+    !isSuperAdminRouteFromLocation();
+
+  const [runtimeDefaultTenantCode, setRuntimeDefaultTenantCode] = useState<string | null>(() =>
+    getEnvDefaultTenantCode()
+  );
+  const [nodeConfigResolved, setNodeConfigResolved] = useState<boolean>(
+    () => !needsNodeConfigCheck || Boolean(getEnvDefaultTenantCode())
+  );
+
+  useEffect(() => {
+    if (!needsNodeConfigCheck) {
+      setNodeConfigResolved(true);
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 1800);
+
+    const loadNodeConfig = async () => {
+      try {
+        const res = await fetch('/api/node-config', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) return;
+        const data = (await res.json()) as { defaultTenantCode?: unknown };
+        if (cancelled) return;
+        if (typeof data?.defaultTenantCode === 'string' && data.defaultTenantCode.trim()) {
+          setRuntimeDefaultTenantCode(normalizeTenantCode(data.defaultTenantCode));
+        }
+      } catch {
+        // Silent fallback when no LAN node host is present
+      } finally {
+        window.clearTimeout(timeout);
+        if (!cancelled) {
+          setNodeConfigResolved(true);
+        }
+      }
+    };
+
+    void loadNodeConfig();
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [needsNodeConfigCheck]);
+
+  if (!nodeConfigResolved) {
+    return (
+      <div className="min-h-screen multiv8x-obsidian-hero flex items-center justify-center p-6">
+        <div className="max-w-sm w-full bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4 shadow-2xl">
+          <div className="w-11 h-11 rounded-lg bg-red-50 border border-red-200 text-[#E52421] flex items-center justify-center mx-auto">
+            <Loader2 className="w-5 h-5 animate-spin" />
+          </div>
+          <div className="space-y-1">
+            <h1 className="font-display text-base font-bold tracking-tight text-[#14171D]">
+              Starting Multiv8X Hospital Portal...
+            </h1>
+            <p className="text-xs text-slate-500">
+              Checking local hospital node configuration
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <EHMPProvider>
-      <HospitalOpsProvider>
+      <HospitalOpsProvider runtimeDefaultTenantCode={runtimeDefaultTenantCode}>
         <WorkspaceSwitch />
       </HospitalOpsProvider>
     </EHMPProvider>

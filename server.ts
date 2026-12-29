@@ -15,11 +15,37 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_PATH = path.resolve(DATA_DIR, 'multiv8x-hospital-db.json');
+const NODE_CONFIG_PATH = path.resolve(DATA_DIR, 'hospital-node.json');
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
-// Ensure resolved database path strictly stays inside DATA_DIR
-if (!DB_PATH.startsWith(DATA_DIR + path.sep)) {
-  throw new Error('Invalid database file path configuration.');
+// Ensure resolved database and config paths strictly stay inside DATA_DIR
+if (!DB_PATH.startsWith(DATA_DIR + path.sep) || !NODE_CONFIG_PATH.startsWith(DATA_DIR + path.sep)) {
+  throw new Error('Invalid server data file path configuration.');
+}
+
+const TENANT_CODE_REGEX = /^[A-Z0-9][A-Z0-9._-]{1,63}$/;
+
+function sanitizeTenantCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toUpperCase();
+  if (!cleaned || !TENANT_CODE_REGEX.test(cleaned)) return null;
+  return cleaned;
+}
+
+function readNodeConfig(): { defaultTenantCode: string | null } {
+  try {
+    if (!fs.existsSync(NODE_CONFIG_PATH)) {
+      return { defaultTenantCode: null };
+    }
+    const raw = fs.readFileSync(NODE_CONFIG_PATH, 'utf8').replace(/^\uFEFF/, '');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isPlainObject(parsed)) {
+      return { defaultTenantCode: null };
+    }
+    return { defaultTenantCode: sanitizeTenantCode(parsed.defaultTenantCode) };
+  } catch {
+    return { defaultTenantCode: null };
+  }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -107,6 +133,11 @@ app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
+});
+
+app.get('/api/node-config', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(readNodeConfig());
 });
 
 app.get('/api/lan-info', (_req: Request, res: Response) => {

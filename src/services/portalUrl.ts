@@ -52,6 +52,29 @@ export function extractPortalTenantCodeFromLocation(): string | null {
   return null;
 }
 
+export function isSuperAdminRouteFromLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (/^\/super-admin\/?$/i.test(window.location.pathname)) {
+    return true;
+  }
+  const hash = window.location.hash || '';
+  if (/^#\/?super-admin(?:\/|\?|#|$)/i.test(hash)) {
+    return true;
+  }
+  return false;
+}
+
+export function getEnvDefaultTenantCode(): string | null {
+  try {
+    const raw = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_DEFAULT_TENANT_CODE;
+    if (!raw || typeof raw !== 'string') return null;
+    const normalized = normalizeTenantCode(raw);
+    return normalized || null;
+  } catch {
+    return null;
+  }
+}
+
 export function matchesHospitalPortalCode(
   hospital: { id: string; tenantCode: string },
   portalCode: string
