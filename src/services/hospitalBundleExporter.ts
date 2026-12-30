@@ -1,6 +1,4 @@
 import JSZip from 'jszip';
-import schemaSqlRaw from '../../supabase/schema.sql?raw';
-import vercelJsonRaw from '../../vercel.json?raw';
 import { createInitialSeedState } from '../data/seedData';
 import { HospitalRecord } from '../types/ehmp';
 import { TenantOperationalData } from '../types/hospitalOps';
@@ -19,6 +17,14 @@ export interface HospitalBundleExportResult {
 
 const TENANT_CODE_REGEX = /^[A-Z0-9][A-Z0-9._-]{1,63}$/;
 
+const BUNDLED_RAW_FILES_STUB = [
+  '// Stubbed inside exported hospital bundle to prevent recursive self-embedding.',
+  'export const BUNDLED_RAW_FILES: Record<string, string> = {};',
+  'export const BUNDLED_SRC_ASSET_URLS: Record<string, string> = {};',
+  'export const BUNDLED_PUBLIC_FILES: string[] = [];',
+  '',
+].join('\n');
+
 export function sanitizeHospitalTenantCode(raw: string): string {
   const cleaned = (raw || 'HOSP')
     .trim()
@@ -33,7 +39,35 @@ export function buildHospitalSetupZipFilename(
   hospitalOrCode: Pick<HospitalRecord, 'tenantCode'> | string
 ): string {
   const rawCode = typeof hospitalOrCode === 'string' ? hospitalOrCode : hospitalOrCode.tenantCode;
-  return `Multiv8X-${sanitizeHospitalTenantCode(rawCode)}-Hospital-Setup.zip`;
+  return `Multiv8X-${sanitizeHospitalTenantCode(rawCode)}-Complete-Hospital.zip`;
+}
+
+export function patchBundledPackageJson(rawPkg: string): string {
+  try {
+    const pkg = JSON.parse(rawPkg) as Record<string, unknown>;
+    const deps =
+      pkg.dependencies && typeof pkg.dependencies === 'object' && !Array.isArray(pkg.dependencies)
+        ? { ...(pkg.dependencies as Record<string, string>) }
+        : {};
+    const devDeps =
+      pkg.devDependencies &&
+      typeof pkg.devDependencies === 'object' &&
+      !Array.isArray(pkg.devDependencies)
+        ? { ...(pkg.devDependencies as Record<string, string>) }
+        : {};
+
+    deps['react-is'] = '^19.0.0';
+    devDeps['esbuild'] = '^0.28.0';
+    if (Object.prototype.hasOwnProperty.call(deps, 'esbuild')) {
+      deps['esbuild'] = '^0.28.0';
+    }
+
+    pkg.dependencies = deps;
+    pkg.devDependencies = devDeps;
+    return JSON.stringify(pkg, null, 2) + '\n';
+  } catch {
+    return rawPkg;
+  }
 }
 
 function getPublicEnvValue(key: 'VITE_SUPABASE_URL' | 'VITE_SUPABASE_ANON_KEY'): string {
@@ -104,44 +138,20 @@ export function buildHospitalSeedDbPayload(
   };
 }
 
-export function generateInstallHospitalServerBat(tenantCode: string): string {
-  const safeCode = sanitizeHospitalTenantCode(tenantCode);
+export function generateInstallHospitalServerBat(_tenantCode?: string): string {
   return [
     '@echo off',
-    'setlocal EnableExtensions',
-    '',
-    ':: Self-elevate to Administrator privileges if not already elevated',
+    'cd /d "%~dp0"',
+    'title Multiv8X Hospital Server Installer — %~n0',
     'net session >nul 2>&1',
     'if %errorLevel% neq 0 (',
-    `    echo Requesting Administrator privileges for Multiv8X Hospital Server (${safeCode})...`,
-    '    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath \'%~f0\' -Verb RunAs"',
-    '    exit /b %errorLevel%',
+    '    powershell -NoProfile -Command "Start-Process -FilePath \'%~f0\' -Verb RunAs"',
+    '    exit /b',
     ')',
-    '',
     'cd /d "%~dp0"',
-    `title Multiv8X Technology - Hospital Server Installer (${safeCode})`,
-    '',
-    'echo.',
-    'echo ====================================================================',
-    `echo   Multiv8X Technology - One-Click Hospital Server Setup (${safeCode})`,
-    'echo ====================================================================',
-    'echo.',
-    '',
-    'if not exist "%~dp0setup-hospital.ps1" (',
-    '    echo [ERROR] setup-hospital.ps1 was not found next to this installer.',
-    '    pause',
-    '    exit /b 1',
-    ')',
-    '',
     'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup-hospital.ps1"',
-    'set "EXIT_CODE=%errorLevel%"',
-    '',
     'echo.',
-    'if not "%EXIT_CODE%"=="0" (',
-    '    echo [ERROR] Setup exited with code %EXIT_CODE%. Review the messages above.',
-    ')',
     'pause',
-    'exit /b %EXIT_CODE%',
     '',
   ].join('\r\n');
 }
@@ -154,9 +164,10 @@ export function generateSetupHospitalPs1(tenantCode: string): string {
     '.SYNOPSIS',
     `    One-click Windows installer for Multiv8X Hospital LAN Server (${safeCode}).`,
     '.DESCRIPTION',
-    '    Installs dependencies if missing, builds the production app if needed,',
-    '    opens Windows Firewall TCP port 3000, registers the Multiv8X-Hospital-Server',
-    '    Windows startup task, starts the server, and prints the hospital LAN URL.',
+    '    Verifies Node.js LTS, installs dependencies with --legacy-peer-deps, builds the',
+    '    production app, opens Windows Firewall TCP port 3000, registers the',
+    '    Multiv8X-Hospital-Server boot startup task, starts the server, and prints the',
+    '    Hospital LAN URL and initial Hospital Admin login instructions.',
     '#>',
     '',
     "$ErrorActionPreference = 'Stop'",
@@ -166,8 +177,6 @@ export function generateSetupHospitalPs1(tenantCode: string): string {
     "$NodeConfigPath = Join-Path $DataDir 'hospital-node.json'",
     "$DbPath = Join-Path $DataDir 'multiv8x-hospital-db.json'",
     "$EnvPath = Join-Path $ProjectRoot '.env'",
-    "$NodeModulesPath = Join-Path $ProjectRoot 'node_modules'",
-    "$DistIndexPath = Join-Path $ProjectRoot 'dist\\index.html'",
     "$PackageJsonPath = Join-Path $ProjectRoot 'package.json'",
     "$FirewallRuleName = 'Multiv8X Hospital LAN Server'",
     "$TaskName = 'Multiv8X-Hospital-Server'",
@@ -180,13 +189,19 @@ export function generateSetupHospitalPs1(tenantCode: string): string {
     'Write-Host "Installation folder: $ProjectRoot" -ForegroundColor Gray',
     "Write-Host ''",
     '',
+    '# 1. Check if Node.js and npm are installed',
     '$NodeCmd = Get-Command node -ErrorAction SilentlyContinue',
     '$NpmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue',
     'if (-not $NpmCmd) { $NpmCmd = Get-Command npm -ErrorAction SilentlyContinue }',
     'if (-not $NodeCmd -or -not $NpmCmd) {',
-    "    throw 'Node.js LTS / npm is not installed or not in PATH. Install Node.js LTS from https://nodejs.org and re-run Install-Hospital-Server.bat.'",
+    "    Write-Host '[ERROR] Node.js is not installed or not found in PATH.' -ForegroundColor Red",
+    "    Write-Host '        Please download and install Node.js LTS from:' -ForegroundColor Yellow",
+    "    Write-Host '        https://nodejs.org' -ForegroundColor Cyan",
+    "    Write-Host '        Then re-run Install-Hospital-Server.bat as Administrator.' -ForegroundColor Yellow",
+    "    exit 1",
     '}',
     '',
+    '# 2. Read pre-configured hospital-node.json',
     `$TenantCode = '${safeCode}'`,
     '$HospitalName = $TenantCode',
     'if (Test-Path $NodeConfigPath) {',
@@ -195,7 +210,7 @@ export function generateSetupHospitalPs1(tenantCode: string): string {
     '        if ($Cfg.defaultTenantCode) { $TenantCode = ([string]$Cfg.defaultTenantCode).Trim().ToUpperInvariant() }',
     '        if ($Cfg.hospitalName) { $HospitalName = [string]$Cfg.hospitalName }',
     '    } catch {',
-    "        Write-Host '[WARN] Could not parse data/hospital-node.json; using fallback code.' -ForegroundColor Yellow",
+    "        Write-Host '[WARN] Could not parse data/hospital-node.json; using fallback tenant code.' -ForegroundColor Yellow",
     '    }',
     '} else {',
     '    if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir -Force | Out-Null }',
@@ -205,32 +220,26 @@ export function generateSetupHospitalPs1(tenantCode: string): string {
     'Write-Host "[OK] Hospital: $HospitalName ($TenantCode)" -ForegroundColor Green',
     '',
     'if (-not (Test-Path $PackageJsonPath)) {',
-    "    throw 'Application files (package.json, src/, server.ts) are missing from this folder. Copy the contents of this setup kit into your Multiv8X platform folder and re-run Install-Hospital-Server.bat.'",
+    "    throw 'package.json is missing from this folder. Extract the entire ZIP archive before running Install-Hospital-Server.bat.'",
     '}',
     '',
+    '# 3. Install dependencies and build production frontend',
     'Push-Location $ProjectRoot',
     'try {',
-    '    if (-not (Test-Path $NodeModulesPath)) {',
-    "        Write-Host '[..] Installing dependencies (npm install --legacy-peer-deps)...' -ForegroundColor Cyan",
-    '        & $NpmCmd.Source install --legacy-peer-deps',
-    '        if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE." }',
-    "        Write-Host '[OK] Dependencies installed.' -ForegroundColor Green",
-    '    } else {',
-    "        Write-Host '[OK] node_modules already present.' -ForegroundColor DarkGreen",
-    '    }',
+    "    Write-Host '[..] Running npm install --legacy-peer-deps...' -ForegroundColor Cyan",
+    '    & $NpmCmd.Source install --legacy-peer-deps',
+    '    if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE." }',
+    "    Write-Host '[OK] Dependencies installed.' -ForegroundColor Green",
     '',
-    '    if (-not (Test-Path $DistIndexPath)) {',
-    "        Write-Host '[..] Building production hospital portal (npm run build)...' -ForegroundColor Cyan",
-    '        & $NpmCmd.Source run build',
-    '        if ($LASTEXITCODE -ne 0) { throw "npm run build failed with exit code $LASTEXITCODE." }',
-    "        Write-Host '[OK] Production build complete.' -ForegroundColor Green",
-    '    } else {',
-    "        Write-Host '[OK] Pre-built dist/ bundle found.' -ForegroundColor DarkGreen",
-    '    }',
+    "    Write-Host '[..] Running npm run build...' -ForegroundColor Cyan",
+    '    & $NpmCmd.Source run build',
+    '    if ($LASTEXITCODE -ne 0) { throw "npm run build failed with exit code $LASTEXITCODE." }',
+    "    Write-Host '[OK] Production build complete.' -ForegroundColor Green",
     '} finally {',
     '    Pop-Location',
     '}',
     '',
+    '# 4. Open Windows Firewall inbound TCP port 3000',
     'try {',
     '    $ExistingRule = Get-NetFirewallRule -DisplayName $FirewallRuleName -ErrorAction SilentlyContinue',
     '    if ($ExistingRule) { Remove-NetFirewallRule -DisplayName $FirewallRuleName -ErrorAction SilentlyContinue }',
@@ -240,6 +249,7 @@ export function generateSetupHospitalPs1(tenantCode: string): string {
     '    Write-Host "[WARN] Firewall rule could not be updated: $($_.Exception.Message)" -ForegroundColor Yellow',
     '}',
     '',
+    '# 5. Create launcher & register Multiv8X-Hospital-Server boot startup task',
     '$NodeDir = Split-Path -Parent $NodeCmd.Source',
     '$NpmExe = $NpmCmd.Source',
     "$LauncherDir = Join-Path $ProjectRoot 'installer'",
@@ -267,10 +277,11 @@ export function generateSetupHospitalPs1(tenantCode: string): string {
     "Register-ScheduledTask -TaskName $TaskName -Action $TaskAction -Trigger $TaskTrigger -Principal $TaskPrincipal -Settings $TaskSettings -Description 'Auto-starts the Multiv8X Technology Hospital LAN Server silently on Windows boot.' | Out-Null",
     'Write-Host "[OK] Registered Windows boot task: $TaskName" -ForegroundColor Green',
     '',
+    '# 6. Start the server immediately and wait for readiness',
     'Start-ScheduledTask -TaskName $TaskName',
     "Write-Host '[..] Starting Multiv8X Hospital Server...' -ForegroundColor Cyan",
     '$Ready = $false',
-    'for ($i = 0; $i -lt 20; $i++) {',
+    'for ($i = 0; $i -lt 25; $i++) {',
     '    Start-Sleep -Seconds 1',
     '    try {',
     '        $Check = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/node-config" -TimeoutSec 2',
@@ -283,6 +294,7 @@ export function generateSetupHospitalPs1(tenantCode: string): string {
     '    Write-Host "[WARN] Task started. Wait a few seconds and open the URL below." -ForegroundColor Yellow',
     '}',
     '',
+    '# 7. Detect primary LAN IPv4 address & create Public Desktop shortcut',
     '$LanIp = $null',
     'try {',
     '    $Candidates = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | Where-Object { $_.IPAddress -notlike \'127.*\' -and $_.IPAddress -notlike \'169.254.*\' -and $_.InterfaceAlias -notmatch \'Loopback|vEthernet|VirtualBox|VMware\' } | Sort-Object -Property @{ Expression = { if ($_.IPAddress -like \'192.168.*\') { 0 } elseif ($_.IPAddress -like \'10.*\') { 1 } elseif ($_.IPAddress -match \'^172\\.(1[6-9]|2[0-9]|3[0-1])\\.\') { 2 } else { 3 } } }',
@@ -308,7 +320,11 @@ export function generateSetupHospitalPs1(tenantCode: string): string {
     "Write-Host ''",
     "Write-Host '  Open the Hospital LAN URL on Reception, Nurse, Doctor, Lab, and' -ForegroundColor Gray",
     "Write-Host '  Pharmacy computers connected to this hospital Wi-Fi / LAN router.' -ForegroundColor Gray",
-    "Write-Host '  Initial Admin Login: Select Primary Admin, password: admin' -ForegroundColor Gray",
+    "Write-Host ''",
+    "Write-Host '  Initial Hospital Admin Login:' -ForegroundColor White",
+    "Write-Host '    1. Open the Hospital LAN URL in Chrome or Edge.' -ForegroundColor Gray",
+    "Write-Host '    2. Select the Primary Administrator from the dropdown.' -ForegroundColor Gray",
+    "Write-Host '    3. Sign in with the default password: admin' -ForegroundColor Cyan",
     "Write-Host ''",
     '',
   ].join('\r\n');
@@ -320,7 +336,7 @@ export function generateHospitalSetupReadme(hospital: HospitalRecord): string {
 
   return [
     '====================================================================',
-    '  Multiv8X Technology - Hospital Installation & Deployment Guide',
+    '  Multiv8X Technology - Complete Hospital Installation Guide',
     `  Facility   : ${hospital.name}`,
     `  Tenant Code: ${safeCode}`,
     `  Location   : ${hospital.city}, ${hospital.country}`,
@@ -334,8 +350,7 @@ export function generateHospitalSetupReadme(hospital: HospitalRecord): string {
     '- data/hospital-node.json           Locked tenant configuration',
     '- data/multiv8x-hospital-db.json    Pre-seeded offline-ready hospital DB',
     '- .env                              Hospital runtime environment config',
-    '- supabase/schema.sql               Cloud PostgreSQL schema (optional)',
-    '- vercel.json                       Cloud SPA hosting config (optional)',
+    '- Full runnable platform codebase   (src/, public/, supabase/, server.ts, package.json)',
     '- README-HOSPITAL-INSTALLATION.txt  This guide',
     '',
     'STEP 1: INSTALL ON THE HOSPITAL HOST PC',
@@ -346,8 +361,8 @@ export function generateHospitalSetupReadme(hospital: HospitalRecord): string {
     '3. Right-click "Install-Hospital-Server.bat" and choose',
     '   "Run as administrator".',
     '4. The installer automatically:',
-    '   - Installs npm dependencies if node_modules is missing',
-    '   - Builds dist/ if a pre-built production bundle is not present',
+    '   - Verifies Node.js is installed',
+    '   - Runs npm install --legacy-peer-deps and npm run build',
     '   - Opens Windows Firewall TCP port 3000 for local LAN access',
     '   - Registers the "Multiv8X-Hospital-Server" Windows boot startup task',
     '   - Starts the hospital server immediately',
@@ -365,9 +380,6 @@ export function generateHospitalSetupReadme(hospital: HospitalRecord): string {
     '  - Laboratory PCs',
     '  - Pharmacy PCs',
     '',
-    'All workstations sync automatically in real time with the Host PC',
-    'database even with zero internet connectivity.',
-    '',
     'STEP 3: FIRST HOSPITAL ADMIN SIGN-IN',
     '------------------------------------',
     '1. Open http://localhost:3000 (on Host PC) or the Hospital LAN URL.',
@@ -381,12 +393,6 @@ export function generateHospitalSetupReadme(hospital: HospitalRecord): string {
     '-----------------------',
     'Local saves automatically write daily snapshots to:',
     '  data\\backups\\multiv8x-backup-YYYY-MM-DD.json (14-day retention).',
-    '',
-    'CLOUD DEPLOYMENT OPTION (VERCEL + SUPABASE)',
-    '-------------------------------------------',
-    'If deploying in the cloud, import supabase/schema.sql into Supabase,',
-    'deploy with vercel.json, and configure VITE_SUPABASE_URL,',
-    `VITE_SUPABASE_ANON_KEY, and VITE_DEFAULT_TENANT_CODE=${safeCode}.`,
     '',
     '====================================================================',
     '',
@@ -404,15 +410,54 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+async function addBinaryAssetsToBrowserZip(zip: JSZip): Promise<void> {
+  const { BUNDLED_SRC_ASSET_URLS, BUNDLED_PUBLIC_FILES } = await import(
+    './hospitalBundleRawFiles'
+  );
+
+  // Add binary files inside src/assets/* using Vite ?url entries
+  await Promise.all(
+    Object.entries(BUNDLED_SRC_ASSET_URLS).map(async ([rawPath, assetUrl]) => {
+      const zipPath = rawPath.replace(/^\/+/, '');
+      if (!zipPath || !assetUrl) return;
+      try {
+        const res = await fetch(assetUrl);
+        if (!res.ok) return;
+        zip.file(zipPath, await res.arrayBuffer(), { compression: 'STORE' });
+      } catch {
+        // Skip optional asset if unavailable offline
+      }
+    })
+  );
+
+  // Add files inside public/* verbatim (preserves PNG/JPG binaries and SW/manifest)
+  await Promise.all(
+    BUNDLED_PUBLIC_FILES.map(async (relPath) => {
+      try {
+        const res = await fetch(`/${relPath}`);
+        if (!res.ok) return;
+        const isBinary = /\.(png|jpe?g|webp|gif|ico|woff2?|pdf)$/i.test(relPath);
+        zip.file(`public/${relPath}`, await res.arrayBuffer(), {
+          compression: isBinary ? 'STORE' : 'DEFLATE',
+          compressionOptions: isBinary ? undefined : { level: 6 },
+        });
+      } catch {
+        // Skip optional public asset if unavailable offline
+      }
+    })
+  );
+}
+
 /**
  * Bundles the unique, fully functional hospital platform into
- * `Multiv8X-${hospital.tenantCode}-Hospital-Setup.zip`.
+ * `Multiv8X-${hospital.tenantCode}-Complete-Hospital.zip`.
  *
  * 1. First attempts `POST /api/bundle-hospital/:tenantCode` on the local Node/Express
- *    server to produce a full-project ZIP including `src/`, `public/`, `supabase/`,
- *    `server.ts`, `dist/` (when built), installer scripts, and pre-seeded hospital files.
- * 2. Falls back to client-side `JSZip` packaging when running on static cloud hosting,
- *    bundling the complete Windows installation & deployment kit.
+ *    server to produce a full-project ZIP (including `dist/` when built).
+ * 2. Even without the Express endpoint (static cloud hosting / preview), uses `JSZip`
+ *    plus Vite's embedded project sources (`import.meta.glob`) to pack the ENTIRE
+ *    runnable application codebase, `Install-Hospital-Server.bat`, `setup-hospital.ps1`,
+ *    pre-seeded hospital files, and `.env` directly in the browser.
  */
 export async function downloadCompleteHospitalBundle(
   hospital: HospitalRecord,
@@ -447,18 +492,39 @@ export async function downloadCompleteHospitalBundle(
       return { filename, fullServerBundle: true, includedDist };
     }
   } catch {
-    // Fall back to browser-side JSZip kit if running without local Express bundler
+    // Fall back to complete browser-side JSZip bundle
   }
 
-  // Browser / Cloud Fallback using JSZip
+  // Complete Browser-Side Fallback using JSZip + Vite import.meta.glob
+  const { BUNDLED_RAW_FILES } = await import('./hospitalBundleRawFiles');
   const zip = new JSZip();
+
+  for (const [rawPath, content] of Object.entries(BUNDLED_RAW_FILES)) {
+    const zipPath = rawPath.replace(/^\/+/, '');
+    if (!zipPath || typeof content !== 'string') continue;
+    const finalContent =
+      zipPath === 'package.json' ? patchBundledPackageJson(content) : content;
+    zip.file(zipPath, finalContent, {
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
+  }
+
+  // Keep exported project buildable without recursively embedding itself
+  zip.file('src/services/hospitalBundleRawFiles.ts', BUNDLED_RAW_FILES_STUB, {
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+  });
+
+  // Pack binary/public assets faithfully without UTF-8 corruption
+  await addBinaryAssetsToBrowserZip(zip);
+
+  // Always inject hospital-specific installer & pre-seeded tenant files at ZIP root
   zip.file('Install-Hospital-Server.bat', generateInstallHospitalServerBat(safeCode));
   zip.file('setup-hospital.ps1', generateSetupHospitalPs1(safeCode));
   zip.file('data/hospital-node.json', buildHospitalNodeConfigJson(normalizedHospital));
   zip.file('data/multiv8x-hospital-db.json', JSON.stringify(seedDb, null, 2) + '\r\n');
   zip.file('.env', envContent);
-  zip.file('supabase/schema.sql', schemaSqlRaw);
-  zip.file('vercel.json', vercelJsonRaw);
   zip.file('README-HOSPITAL-INSTALLATION.txt', generateHospitalSetupReadme(normalizedHospital));
 
   const blob = await zip.generateAsync({
@@ -467,5 +533,5 @@ export async function downloadCompleteHospitalBundle(
     compressionOptions: { level: 6 },
   });
   triggerBlobDownload(blob, filename);
-  return { filename, fullServerBundle: false, includedDist: false };
+  return { filename, fullServerBundle: true, includedDist: false };
 }

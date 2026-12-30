@@ -102,7 +102,35 @@ export function sanitizeBundleCode(raw: unknown): string {
 }
 
 export function buildHospitalSetupZipFilename(tenantCode: string): string {
-  return `Multiv8X-${sanitizeBundleCode(tenantCode)}-Hospital-Setup.zip`;
+  return `Multiv8X-${sanitizeBundleCode(tenantCode)}-Complete-Hospital.zip`;
+}
+
+function patchBundledPackageJson(rawPkg: string): string {
+  try {
+    const pkg = JSON.parse(rawPkg) as Record<string, unknown>;
+    const deps =
+      pkg.dependencies && typeof pkg.dependencies === 'object' && !Array.isArray(pkg.dependencies)
+        ? { ...(pkg.dependencies as Record<string, string>) }
+        : {};
+    const devDeps =
+      pkg.devDependencies &&
+      typeof pkg.devDependencies === 'object' &&
+      !Array.isArray(pkg.devDependencies)
+        ? { ...(pkg.devDependencies as Record<string, string>) }
+        : {};
+
+    deps['react-is'] = '^19.0.0';
+    devDeps['esbuild'] = '^0.28.0';
+    if (Object.prototype.hasOwnProperty.call(deps, 'esbuild')) {
+      deps['esbuild'] = '^0.28.0';
+    }
+
+    pkg.dependencies = deps;
+    pkg.devDependencies = devDeps;
+    return JSON.stringify(pkg, null, 2) + '\n';
+  } catch {
+    return rawPkg;
+  }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -127,44 +155,20 @@ function sanitizeEnvContent(rawEnv: string, safeCode: string): string {
   return lines.join('\r\n') + '\r\n';
 }
 
-export function buildServerInstallHospitalBat(tenantCode: string): string {
-  const safeCode = sanitizeBundleCode(tenantCode);
+export function buildServerInstallHospitalBat(_tenantCode?: string): string {
   return [
     '@echo off',
-    'setlocal EnableExtensions',
-    '',
-    ':: Self-elevate to Administrator privileges if not already elevated',
+    'cd /d "%~dp0"',
+    'title Multiv8X Hospital Server Installer — %~n0',
     'net session >nul 2>&1',
     'if %errorLevel% neq 0 (',
-    `    echo Requesting Administrator privileges for Multiv8X Hospital Server (${safeCode})...`,
-    '    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath \'%~f0\' -Verb RunAs"',
-    '    exit /b %errorLevel%',
+    '    powershell -NoProfile -Command "Start-Process -FilePath \'%~f0\' -Verb RunAs"',
+    '    exit /b',
     ')',
-    '',
     'cd /d "%~dp0"',
-    `title Multiv8X Technology - Hospital Server Installer (${safeCode})`,
-    '',
-    'echo.',
-    'echo ====================================================================',
-    `echo   Multiv8X Technology - One-Click Hospital Server Setup (${safeCode})`,
-    'echo ====================================================================',
-    'echo.',
-    '',
-    'if not exist "%~dp0setup-hospital.ps1" (',
-    '    echo [ERROR] setup-hospital.ps1 was not found next to this installer.',
-    '    pause',
-    '    exit /b 1',
-    ')',
-    '',
     'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup-hospital.ps1"',
-    'set "EXIT_CODE=%errorLevel%"',
-    '',
     'echo.',
-    'if not "%EXIT_CODE%"=="0" (',
-    '    echo [ERROR] Setup exited with code %EXIT_CODE%. Review the messages above.',
-    ')',
     'pause',
-    'exit /b %EXIT_CODE%',
     '',
   ].join('\r\n');
 }
@@ -208,7 +212,11 @@ export function buildServerSetupHospitalPs1(tenantCode: string): string {
     '$NpmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue',
     'if (-not $NpmCmd) { $NpmCmd = Get-Command npm -ErrorAction SilentlyContinue }',
     'if (-not $NodeCmd -or -not $NpmCmd) {',
-    "    throw 'Node.js LTS / npm is not installed or not in PATH. Install Node.js LTS from https://nodejs.org and re-run Install-Hospital-Server.bat.'",
+    "    Write-Host '[ERROR] Node.js is not installed or not found in PATH.' -ForegroundColor Red",
+    "    Write-Host '        Please download and install Node.js LTS from:' -ForegroundColor Yellow",
+    "    Write-Host '        https://nodejs.org' -ForegroundColor Cyan",
+    "    Write-Host '        Then re-run Install-Hospital-Server.bat as Administrator.' -ForegroundColor Yellow",
+    "    exit 1",
     '}',
     '',
     '# 2. Read pre-configured hospital-node.json (or fall back to embedded tenant code)',
@@ -230,29 +238,21 @@ export function buildServerSetupHospitalPs1(tenantCode: string): string {
     'Write-Host "[OK] Hospital: $HospitalName ($TenantCode)" -ForegroundColor Green',
     '',
     'if (-not (Test-Path $PackageJsonPath)) {',
-    "    throw 'Application files (package.json, src/, server.ts) are missing from this folder. Copy the contents of this setup kit into your Multiv8X platform folder and re-run Install-Hospital-Server.bat.'",
+    "    throw 'package.json is missing from this folder. Extract the entire ZIP archive before running Install-Hospital-Server.bat.'",
     '}',
     '',
-    '# 3. Install dependencies and build dist/ if needed',
+    '# 3. Install dependencies and build production frontend',
     'Push-Location $ProjectRoot',
     'try {',
-    '    if (-not (Test-Path $NodeModulesPath)) {',
-    "        Write-Host '[..] Installing dependencies (npm install --legacy-peer-deps)...' -ForegroundColor Cyan",
-    '        & $NpmCmd.Source install --legacy-peer-deps',
-    '        if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE." }',
-    "        Write-Host '[OK] Dependencies installed.' -ForegroundColor Green",
-    '    } else {',
-    "        Write-Host '[OK] node_modules already present.' -ForegroundColor DarkGreen",
-    '    }',
+    "    Write-Host '[..] Running npm install --legacy-peer-deps...' -ForegroundColor Cyan",
+    '    & $NpmCmd.Source install --legacy-peer-deps',
+    '    if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE." }',
+    "    Write-Host '[OK] Dependencies installed.' -ForegroundColor Green",
     '',
-    '    if (-not (Test-Path $DistIndexPath)) {',
-    "        Write-Host '[..] Building production hospital portal (npm run build)...' -ForegroundColor Cyan",
-    '        & $NpmCmd.Source run build',
-    '        if ($LASTEXITCODE -ne 0) { throw "npm run build failed with exit code $LASTEXITCODE." }',
-    "        Write-Host '[OK] Production build complete.' -ForegroundColor Green",
-    '    } else {',
-    "        Write-Host '[OK] Pre-built dist/ bundle found.' -ForegroundColor DarkGreen",
-    '    }',
+    "    Write-Host '[..] Running npm run build...' -ForegroundColor Cyan",
+    '    & $NpmCmd.Source run build',
+    '    if ($LASTEXITCODE -ne 0) { throw "npm run build failed with exit code $LASTEXITCODE." }',
+    "    Write-Host '[OK] Production build complete.' -ForegroundColor Green",
     '} finally {',
     '    Pop-Location',
     '}',
@@ -650,10 +650,18 @@ export async function buildCompleteHospitalSetupZip(
     try {
       const stat = fs.lstatSync(absFile);
       if (!stat.isFile() || stat.isSymbolicLink()) continue;
-      zip.file(relFile, fs.readFileSync(absFile), {
-        compression: 'DEFLATE',
-        compressionOptions: { level: 6 },
-      });
+      if (relFile === 'package.json') {
+        const rawPkg = fs.readFileSync(absFile, 'utf8');
+        zip.file(relFile, patchBundledPackageJson(rawPkg), {
+          compression: 'DEFLATE',
+          compressionOptions: { level: 6 },
+        });
+      } else {
+        zip.file(relFile, fs.readFileSync(absFile), {
+          compression: 'DEFLATE',
+          compressionOptions: { level: 6 },
+        });
+      }
     } catch {
       // Skip unreadable optional files
     }
@@ -663,6 +671,22 @@ export async function buildCompleteHospitalSetupZip(
   for (const relDir of DIRECTORIES_ALLOWLIST) {
     addDirectoryToJsZip(resolvedRoot, relDir, zip);
   }
+
+  // Stub hospitalBundleRawFiles.ts inside the exported ZIP so rebuilding on a hospital PC stays lean
+  zip.file(
+    'src/services/hospitalBundleRawFiles.ts',
+    [
+      '// Stubbed inside exported hospital bundle to prevent recursive self-embedding.',
+      'export const BUNDLED_RAW_FILES: Record<string, string> = {};',
+      'export const BUNDLED_SRC_ASSET_URLS: Record<string, string> = {};',
+      'export const BUNDLED_PUBLIC_FILES: string[] = [];',
+      '',
+    ].join('\n'),
+    {
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    }
+  );
 
   const includedDist = fs.existsSync(path.resolve(resolvedRoot, 'dist', 'index.html'));
 
