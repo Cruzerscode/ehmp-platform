@@ -28,7 +28,7 @@ import {
   hasCustomBillingAmount,
 } from '../services/formatters';
 import { buildCleanHospitalPortalUrl, buildHospitalPortalUrl, copyHospitalPortalUrl } from '../services/portalLink';
-import { downloadHospitalFullBundle } from '../services/nodeProvisioning';
+import { downloadCompleteHospitalBundle } from '../services/hospitalBundleExporter';
 import { DeploymentType, HospitalRecord, HospitalStatus } from '../types/ehmp';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -171,17 +171,22 @@ export function HospitalsPage() {
 
   const handleDownloadHospitalBundle = async (hospital: HospitalRecord) => {
     setDownloadingHospitalId(hospital.id);
+    notify(
+      'info',
+      'Preparing hospital package...',
+      `Packaging ${hospital.name} (${hospital.tenantCode}) with Windows installer and pre-seeded database.`
+    );
     try {
       const liveOpsData = getHospitalOpsData(hospital.id);
-      const { filename, fullServerBundle } = await downloadHospitalFullBundle(hospital, {
+      const { filename, fullServerBundle } = await downloadCompleteHospitalBundle(hospital, {
         existingOpsData: liveOpsData,
       });
       notify(
         'success',
-        fullServerBundle ? 'Complete hospital package downloaded' : 'Hospital setup package downloaded',
+        fullServerBundle ? 'Complete hospital package downloaded' : 'Hospital setup kit downloaded',
         fullServerBundle
-          ? `Saved ${filename} with the full platform, installer scripts, pre-seeded database, and README.`
-          : `Saved ${filename} with hospital installer, configuration, and pre-seeded offline database.`
+          ? `Saved ${filename} with the full platform, Windows installer, pre-seeded database, and README.`
+          : `Saved ${filename} with Windows installer, configuration, pre-seeded database, schema.sql, and README.`
       );
     } catch {
       notify('error', 'Download failed', `Could not package ${hospital.name}. Please try again.`);

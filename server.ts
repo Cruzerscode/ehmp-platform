@@ -2,7 +2,14 @@ import express, { Request, Response } from 'express';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { buildHospitalBundleZip, validateBundleRequestBody } from './serverBundle';
+import {
+  buildCompleteHospitalSetupZip,
+  buildHospitalBundleZip,
+  readHospitalFromLocalDb,
+  sanitizeBundleCode,
+  validateBundleRequestBody,
+  validateHospitalSetupRequest,
+} from './serverBundle';
 
 interface LanDatabaseFile {
   version: number;
@@ -276,6 +283,74 @@ app.post('/api/state', (req: Request, res: Response) => {
     });
   } catch {
     res.status(500).json({ ok: false, error: 'Failed to save local hospital database.' });
+  }
+});
+
+app.get('/api/bundle-hospital/:tenantCode', async (req: Request, res: Response) => {
+  const rawCode = String(req.params.tenantCode || '').trim().toUpperCase();
+  if (!TENANT_CODE_REGEX.test(rawCode)) {
+    res.status(400).json({ ok: false, error: 'Invalid hospital tenant code.' });
+    return;
+  }
+  const safeCode = sanitizeBundleCode(rawCode);
+
+  const fromDb = readHospitalFromLocalDb(process.cwd(), safeCode);
+  const validated = validateHospitalSetupRequest(
+    safeCode,
+    fromDb
+      ? {
+          hospital: fromDb.hospital,
+          controlPlane: fromDb.controlPlane,
+          hospitalOpsData: fromDb.hospitalOpsData,
+        }
+      : undefined
+  );
+  if (!validated.ok) {
+    res.status(400).json({ ok: false, error: validated.error });
+    return;
+  }
+
+  try {
+    const { filename, buffer, includedDist } = await buildCompleteHospitalSetupZip(
+      process.cwd(),
+      validated.data
+    );
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Bundle-Includes-Dist', includedDist ? 'true' : 'false');
+    res.status(200).send(buffer);
+  } catch {
+    res.status(500).json({ ok: false, error: 'Failed to build hospital setup archive.' });
+  }
+});
+
+app.post('/api/bundle-hospital/:tenantCode', async (req: Request, res: Response) => {
+  const rawCode = String(req.params.tenantCode || '').trim().toUpperCase();
+  if (!TENANT_CODE_REGEX.test(rawCode)) {
+    res.status(400).json({ ok: false, error: 'Invalid hospital tenant code.' });
+    return;
+  }
+  const validated = validateHospitalSetupRequest(rawCode, req.body);
+  if (!validated.ok) {
+    res.status(400).json({ ok: false, error: validated.error });
+    return;
+  }
+
+  try {
+    const { filename, buffer, includedDist } = await buildCompleteHospitalSetupZip(
+      process.cwd(),
+      validated.data
+    );
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Bundle-Includes-Dist', includedDist ? 'true' : 'false');
+    res.status(200).send(buffer);
+  } catch {
+    res.status(500).json({ ok: false, error: 'Failed to build hospital setup archive.' });
   }
 });
 

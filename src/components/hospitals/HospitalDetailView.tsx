@@ -32,9 +32,11 @@ import {
 } from '../../services/formatters';
 import { buildHospitalPortalUrl, copyHospitalPortalUrl } from '../../services/portalLink';
 import {
+  buildHospitalSetupZipFilename,
+  downloadCompleteHospitalBundle,
+} from '../../services/hospitalBundleExporter';
+import {
   buildHospitalNodeInstallerFilename,
-  buildHospitalPackageFilename,
-  downloadHospitalFullBundle,
   downloadHospitalNodeInstaller,
 } from '../../services/nodeProvisioning';
 import { BillingCycle, HospitalAdministrator, HospitalRecord } from '../../types/ehmp';
@@ -80,16 +82,21 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
 
   const handleDownloadFullBundle = async () => {
     setBundlingHospital(true);
+    notify(
+      'info',
+      'Preparing hospital package...',
+      `Packaging ${hospital.name} (${hospital.tenantCode}) with Windows installer and pre-seeded database.`
+    );
     try {
-      const { filename, fullServerBundle } = await downloadHospitalFullBundle(hospital, {
+      const { filename, fullServerBundle } = await downloadCompleteHospitalBundle(hospital, {
         existingOpsData: liveOpsData,
       });
       notify(
         'success',
-        fullServerBundle ? 'Complete hospital package downloaded' : 'Hospital setup package downloaded',
+        fullServerBundle ? 'Complete hospital package downloaded' : 'Hospital setup kit downloaded',
         fullServerBundle
-          ? `Saved ${filename} with the full platform, installer scripts, pre-seeded database, and README.`
-          : `Saved ${filename} with hospital installer, configuration, and pre-seeded offline database.`
+          ? `Saved ${filename} with the full platform, Windows installer, pre-seeded database, and README.`
+          : `Saved ${filename} with Windows installer, configuration, pre-seeded database, schema.sql, and README.`
       );
     } catch {
       notify('error', 'Download failed', `Could not package ${hospital.name}. Please try again.`);
@@ -258,7 +265,7 @@ export function HospitalDetailView({ hospital, onBack }: HospitalDetailViewProps
                     <Package className="w-3.5 h-3.5 text-[#E52421]" />
                   )
                 }
-                title={`Download complete standalone ${hospital.name} platform (${buildHospitalPackageFilename(hospital)}) including app files, installers, pre-seeded offline DB, and README`}
+                title={`Download complete standalone ${hospital.name} platform (${buildHospitalSetupZipFilename(hospital)}) including app files, installers, pre-seeded offline DB, and README`}
                 onClick={() => void handleDownloadFullBundle()}
               >
                 {bundlingHospital ? 'Bundling Hospital...' : 'Download Hospital (.zip)'}

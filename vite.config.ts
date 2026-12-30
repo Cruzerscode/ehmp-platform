@@ -3,7 +3,14 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
-import {buildHospitalBundleZip, validateBundleRequestBody} from './serverBundle';
+import {
+  buildCompleteHospitalSetupZip,
+  buildHospitalBundleZip,
+  readHospitalFromLocalDb,
+  sanitizeBundleCode,
+  validateBundleRequestBody,
+  validateHospitalSetupRequest,
+} from './serverBundle';
 
 export default defineConfig(() => {
   return {
@@ -69,6 +76,115 @@ export default defineConfig(() => {
                   hospitalOps: null,
                 })
               );
+              return;
+            }
+            const bundleMatch = url.match(/^\/api\/bundle-hospital\/([^/?#]+)(?:\?.*)?$/);
+            if (bundleMatch && (req.method === 'GET' || req.method === 'POST')) {
+              let tenantCodeParam: string;
+              try {
+                tenantCodeParam = decodeURIComponent(bundleMatch[1]);
+              } catch {
+                res.statusCode = 400;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ ok: false, error: 'Invalid hospital tenant code encoding.' }));
+                return;
+              }
+              if (req.method === 'GET') {
+                const rawUpper = tenantCodeParam.trim().toUpperCase();
+                if (!/^[A-Z0-9][A-Z0-9._-]{1,63}$/.test(rawUpper)) {
+                  res.statusCode = 400;
+                  res.setHeader('Content-Type', 'application/json');
+                  res.end(JSON.stringify({ ok: false, error: 'Invalid hospital tenant code.' }));
+                  return;
+                }
+                const safeCode = sanitizeBundleCode(rawUpper);
+                const fromDb = readHospitalFromLocalDb(process.cwd(), safeCode);
+                const validated = validateHospitalSetupRequest(
+                  safeCode,
+                  fromDb
+                    ? {
+                        hospital: fromDb.hospital,
+                        controlPlane: fromDb.controlPlane,
+                        hospitalOpsData: fromDb.hospitalOpsData,
+                      }
+                    : undefined
+                );
+                if (!validated.ok) {
+                  res.statusCode = 400;
+                  res.setHeader('Content-Type', 'application/json');
+                  res.end(JSON.stringify({ ok: false, error: validated.error }));
+                  return;
+                }
+                void buildCompleteHospitalSetupZip(process.cwd(), validated.data)
+                  .then(({ filename, buffer, includedDist }) => {
+                    res.statusCode = 200;
+                    res.setHeader('Content-Type', 'application/zip');
+                    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+                    res.setHeader('Cache-Control', 'no-store');
+                    res.setHeader('X-Content-Type-Options', 'nosniff');
+                    res.setHeader('X-Bundle-Includes-Dist', includedDist ? 'true' : 'false');
+                    res.end(buffer);
+                  })
+                  .catch(() => {
+                    res.statusCode = 500;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ ok: false, error: 'Failed to build hospital setup archive.' }));
+                  });
+                return;
+              }
+
+              const MAX_BYTES = 15 * 1024 * 1024;
+              const chunks: Buffer[] = [];
+              let totalBytes = 0;
+              let aborted = false;
+
+              req.on('data', (chunk: Buffer) => {
+                totalBytes += chunk.length;
+                if (totalBytes > MAX_BYTES) {
+                  aborted = true;
+                  res.statusCode = 413;
+                  res.setHeader('Content-Type', 'application/json');
+                  res.end(JSON.stringify({ ok: false, error: 'Payload exceeds 15MB limit.' }));
+                  req.destroy();
+                  return;
+                }
+                chunks.push(chunk);
+              });
+
+              req.on('end', () => {
+                if (aborted) return;
+                let parsed: unknown;
+                try {
+                  parsed = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
+                } catch {
+                  res.statusCode = 400;
+                  res.setHeader('Content-Type', 'application/json');
+                  res.end(JSON.stringify({ ok: false, error: 'Invalid JSON request body.' }));
+                  return;
+                }
+                const validated = validateHospitalSetupRequest(tenantCodeParam, parsed);
+                if (!validated.ok) {
+                  res.statusCode = 400;
+                  res.setHeader('Content-Type', 'application/json');
+                  res.end(JSON.stringify({ ok: false, error: validated.error }));
+                  return;
+                }
+                void buildCompleteHospitalSetupZip(process.cwd(), validated.data)
+                  .then(({ filename, buffer, includedDist }) => {
+                    res.statusCode = 200;
+                    res.setHeader('Content-Type', 'application/zip');
+                    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+                    res.setHeader('Cache-Control', 'no-store');
+                    res.setHeader('X-Content-Type-Options', 'nosniff');
+                    res.setHeader('X-Bundle-Includes-Dist', includedDist ? 'true' : 'false');
+                    res.end(buffer);
+                  })
+                  .catch(() => {
+                    res.statusCode = 500;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ ok: false, error: 'Failed to build hospital setup archive.' }));
+                  });
+              });
               return;
             }
             if (
